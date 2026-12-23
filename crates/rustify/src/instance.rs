@@ -75,8 +75,21 @@ mod imp {
         }
     }
 
+    fn mutex_name() -> String {
+        if let Ok(dir) = std::env::var("RUSTIFY_DATA_DIR") {
+            let trimmed = dir.trim();
+            if !trimmed.is_empty() {
+                use std::hash::{Hash, Hasher};
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                trimmed.to_ascii_lowercase().hash(&mut hasher);
+                return format!("{MUTEX}.{:016x}", hasher.finish());
+            }
+        }
+        MUTEX.to_string()
+    }
+
     pub fn try_acquire() -> Option<Guard> {
-        let name = HSTRING::from(MUTEX);
+        let name = HSTRING::from(mutex_name());
         unsafe {
             match CreateMutexW(None, false, &name) {
                 Ok(handle) => {

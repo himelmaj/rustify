@@ -491,11 +491,19 @@ fn run_app() -> Result<(), String> {
         login_since: None,
         css: css::CssWatcher::new(css::default_css_path()),
     };
+    let size = std::env::var("RUSTIFY_WINDOW_SIZE")
+        .ok()
+        .and_then(|raw| {
+            let (w, h) = raw.split_once('x').or_else(|| raw.split_once('X'))?;
+            Some((w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?))
+        })
+        .map(|(w, h)| (w.clamp(760., 3840.), h.clamp(540., 2160.)))
+        .unwrap_or((1340., 844.));
     let result = run(
         Options {
             title: tr("Rustify").into(),
             icon: Some(chrome::app_icon()),
-            size: (1340., 844.),
+            size,
             min_size: (760., 540.),
             ..Default::default()
         },
