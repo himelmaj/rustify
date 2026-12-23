@@ -11,8 +11,16 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LayoutMode {
+    #[default]
+    Default,
+    Text,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CustomTheme {
+    pub layout: LayoutMode,
     pub bg_top: Option<Color>,
     pub bg_bottom: Option<Color>,
     pub bg_glow: Option<Color>,
@@ -20,6 +28,12 @@ pub struct CustomTheme {
     pub bg_overlay_opacity: Option<f32>,
 
     pub accent: Option<Color>,
+    pub accent_active: Option<Color>,
+    pub banner: Option<Color>,
+    pub border_active: Option<Color>,
+    pub border_inactive: Option<Color>,
+    pub header_color: Option<Color>,
+    pub highlight: Option<Color>,
     pub text: Option<Color>,
     pub muted: Option<Color>,
     pub faint: Option<Color>,
@@ -69,8 +83,92 @@ pub fn set_active(theme: CustomTheme) {
     ACTIVE_THEME.with(|cell| *cell.borrow_mut() = theme);
 }
 
+pub fn is_text_layout() -> bool {
+    active().layout == LayoutMode::Text
+}
+
+pub fn text_bg() -> Color {
+    let t = active();
+    t.bg_top
+        .or(t.bg_bottom)
+        .unwrap_or_else(|| Color::hex(0x121212))
+}
+
+pub fn text_fg() -> Color {
+    active().text.unwrap_or_else(|| Color::hex(0xffffff))
+}
+
+pub fn text_muted() -> Color {
+    active().muted.unwrap_or_else(|| Color::hex(0xb3b3b3))
+}
+
+pub fn text_accent() -> Color {
+    active().accent.unwrap_or_else(|| Color::hex(0x1db954))
+}
+
+pub fn text_active_accent() -> Color {
+    let t = active();
+    t.accent_active
+        .or(t.play_color)
+        .unwrap_or_else(|| Color::hex(0x1ed760))
+}
+
+pub fn text_banner() -> Color {
+    let t = active();
+    t.banner
+        .or(t.accent_active)
+        .unwrap_or_else(|| Color::hex(0x1ed760))
+}
+
+pub fn text_border_inactive() -> Color {
+    let t = active();
+    t.border_inactive
+        .or(t.surface_border)
+        .or(t.button_border)
+        .unwrap_or_else(|| Color::hex(0x535353))
+}
+
+pub fn text_border_active() -> Color {
+    let t = active();
+    t.border_active
+        .or(t.accent_active)
+        .unwrap_or_else(|| Color::hex(0x1ed760))
+}
+
+pub fn text_header_color() -> Color {
+    let t = active();
+    t.header_color.unwrap_or_else(text_border_inactive)
+}
+
+pub fn text_highlight() -> Color {
+    let t = active();
+    t.highlight
+        .or(t.button_hover_bg)
+        .or(t.button_active_bg)
+        .unwrap_or_else(|| Color::hex(0x1a1a1a))
+}
+
 pub fn apply_to_context(ctx: &mut Context, default_accent: Color) {
     let t = active();
+    let is_text = t.layout == LayoutMode::Text;
+    ctx.text.set_monospace_mode(is_text);
+    ctx.theme.flat_theme = is_text;
+    ctx.theme.focus_ring = is_text;
+    if is_text {
+        ctx.theme.accent = text_active_accent();
+        ctx.theme.flat_bg = text_bg();
+        ctx.theme.flat_border = text_border_inactive();
+        ctx.theme.flat_active_border = text_border_active();
+        ctx.theme.flat_highlight = text_highlight();
+        ctx.theme.glass_tint = 0.0;
+        ctx.theme.thick.blur = 0.0;
+        ctx.theme.regular.blur = 0.0;
+        ctx.theme.body_size = 13.5;
+        ctx.theme.control_height = 30.0;
+        return;
+    }
+    ctx.theme.body_size = 15.0;
+    ctx.theme.control_height = 36.0;
     ctx.theme.accent = t.accent.unwrap_or(default_accent);
     ctx.theme.glass_tint = t
         .glass_tint
@@ -554,6 +652,59 @@ fn split_top_level_comma(s: &str) -> (&str, Option<&str>) {
 
 fn apply_var(t: &mut CustomTheme, name: &str, val: &str) -> bool {
     match name {
+        "--rustify-layout" => {
+            let mode = val.trim().trim_matches('"').trim_matches('\'').to_ascii_lowercase();
+            match mode.as_str() {
+                "text" => {
+                    t.layout = LayoutMode::Text;
+                    return true;
+                }
+                "default" => {
+                    t.layout = LayoutMode::Default;
+                    return true;
+                }
+                _ => {
+                    t.layout = LayoutMode::Default;
+                    return false;
+                }
+            }
+        }
+        "--accent-active" => {
+            if let Some(c) = parse_color(val) {
+                t.accent_active = Some(c);
+                return true;
+            }
+        }
+        "--banner" | "--banner-color" => {
+            if let Some(c) = parse_color(val) {
+                t.banner = Some(c);
+                return true;
+            }
+        }
+        "--border-active" => {
+            if let Some(c) = parse_color(val) {
+                t.border_active = Some(c);
+                return true;
+            }
+        }
+        "--border-inactive" => {
+            if let Some(c) = parse_color(val) {
+                t.border_inactive = Some(c);
+                return true;
+            }
+        }
+        "--header-color" | "--frame-title" => {
+            if let Some(c) = parse_color(val) {
+                t.header_color = Some(c);
+                return true;
+            }
+        }
+        "--highlight" => {
+            if let Some(c) = parse_color(val) {
+                t.highlight = Some(c);
+                return true;
+            }
+        }
         "--bg-color" | "--background" | "--background-color" => {
             if let Some((top, bottom)) = parse_gradient(val) {
                 t.bg_top = Some(top);
@@ -1371,6 +1522,86 @@ mod tests {
         watcher.set_enabled(false);
         assert_eq!(active(), CustomTheme::default());
 
+        drop(watcher);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_rustify_layout_modes_and_fallbacks() {
+        let (t, _) = parse_css_with_stats(":root { --rustify-layout: text; }");
+        assert_eq!(t.layout, LayoutMode::Text);
+
+        let (t, _) = parse_css_with_stats(":root { --rustify-layout: TEXT; }");
+        assert_eq!(t.layout, LayoutMode::Text);
+
+        let (t, _) = parse_css_with_stats(":root { --rustify-layout: default; }");
+        assert_eq!(t.layout, LayoutMode::Default);
+
+        let (t, _) = parse_css_with_stats(":root { --rustify-layout: unknown-mode; }");
+        assert_eq!(t.layout, LayoutMode::Default);
+
+        let (t, _) = parse_css_with_stats(":root { --accent: #1db954; }");
+        assert_eq!(t.layout, LayoutMode::Default);
+
+        let (t, _) = parse_css_with_stats(
+            ":root { --rustify-layout: text; --accent: #1db954; --accent-active: #1ed760; --banner: #1ed760; --border-inactive: #535353; --highlight: #1a1a1a; }",
+        );
+        assert_eq!(t.layout, LayoutMode::Text);
+        assert_eq!(t.accent, Some(Color::hex(0x1db954)));
+        assert_eq!(t.accent_active, Some(Color::hex(0x1ed760)));
+        assert_eq!(t.banner, Some(Color::hex(0x1ed760)));
+        assert_eq!(t.border_inactive, Some(Color::hex(0x535353)));
+        assert_eq!(t.highlight, Some(Color::hex(0x1a1a1a)));
+    }
+
+    #[test]
+    fn hot_reloads_layout_text_to_default_and_back() {
+        let dir = std::env::temp_dir().join(format!(
+            "rustify-css-layout-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("custom.css");
+        std::fs::write(&path, ":root { --rustify-layout: text; }").unwrap();
+
+        let mut watcher = CssWatcher::new(path.clone());
+        watcher.set_enabled(true);
+        watcher.poll();
+        assert_eq!(active().layout, LayoutMode::Text);
+
+        let mut ctx = Context::new();
+        apply_to_context(&mut ctx, Color::hex(0xc0adff));
+        assert!(ctx.theme.flat_theme);
+        assert_eq!(ctx.text.sans, ctx.text.mono);
+
+        std::fs::write(&path, ":root { --rustify-layout: default; }").unwrap();
+        for _ in 0..40 {
+            if watcher.poll() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(active().layout, LayoutMode::Default);
+        apply_to_context(&mut ctx, Color::hex(0xc0adff));
+        assert!(!ctx.theme.flat_theme);
+
+        std::fs::write(&path, ":root { --rustify-layout: text; --accent: #1db954; }").unwrap();
+        for _ in 0..40 {
+            if watcher.poll() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(active().layout, LayoutMode::Text);
+        apply_to_context(&mut ctx, Color::hex(0xc0adff));
+        assert!(ctx.theme.flat_theme);
+        assert_eq!(ctx.text.sans, ctx.text.mono);
+
+        watcher.set_enabled(false);
+        assert_eq!(active().layout, LayoutMode::Default);
         drop(watcher);
         let _ = std::fs::remove_dir_all(&dir);
     }

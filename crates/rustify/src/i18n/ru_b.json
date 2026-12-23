@@ -341,5 +341,9 @@
  "{count} week ago": "{count} неделю назад",
  "{count} weeks ago": "{count} недель назад",
  "{count} weeks few ago": "{count} недели назад",
- "{count} weeks many ago": "{count} недель назад"
+ "{count} weeks many ago": "{count} недель назад",
+ "Pages": "Страницы",
+ "Main": "Главная",
+ "Sidebar": "Панель",
+ "Modal": "Окно"
 }

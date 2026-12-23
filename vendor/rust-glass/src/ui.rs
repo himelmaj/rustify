@@ -643,8 +643,16 @@ impl<'a> Ui<'a> {
     /// keyboard.
     pub fn focus_ring(&mut self, id: Id, rect: Rect, corner: impl Into<Corner>) {
         if self.ctx.shows_focus(id) {
-            let c = self.ctx.theme.accent;
-            self.painter().stroke(rect.expand(3.5), corner, 2.5, c.alpha(0.85));
+            let c = if self.ctx.theme.flat_theme {
+                self.ctx.theme.flat_active_border
+            } else {
+                self.ctx.theme.accent
+            };
+            if self.ctx.theme.flat_theme {
+                self.painter().stroke(rect, Corner::Radius(0.0), 1.0, c);
+            } else {
+                self.painter().stroke(rect.expand(3.5), corner, 2.5, c.alpha(0.85));
+            }
         }
     }
 }

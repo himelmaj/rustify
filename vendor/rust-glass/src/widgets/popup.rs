@@ -77,15 +77,23 @@ pub fn popup(ctx: &mut Context, id: Id, anchor: Rect, width: f32, f: impl FnOnce
     let layer = ctx.layer(key, Order::Popup);
     ctx.interact(key.with("block"), shape, Rect::EVERYTHING, layer, Sense::Hover);
 
-    let m = ctx.theme.regular.lerp(&ctx.theme.thick, t);
-    let radius = lerp(anchor.height() * 0.5, 22.0, t).min(shape.height() * 0.5);
-    // The bubble fades in and out over the same stretch in which the
-    // control that opened it fades the other way, so the two cross over
-    // instead of the bubble lingering on top.
+    let flat = ctx.theme.flat_theme;
     let presence = popup_presence(t);
-    let mut g = Glass::new(shape, Corner::Radius(radius), m).presence(presence);
-    let a = ctx.prepare_glass(key, &mut g, false);
-    ctx.painter(layer, Rect::EVERYTHING).glass(&g);
+    let surface = if flat {
+        let bg = ctx.theme.flat_bg.fade(presence);
+        let border = ctx.theme.flat_active_border.fade(presence);
+        let mut p = ctx.painter(layer, Rect::EVERYTHING);
+        p.fill(shape, Corner::Radius(0.0), bg);
+        p.stroke(shape, Corner::Radius(0.0), 1.0, border);
+        crate::theme::Surface::Content { dark: true }
+    } else {
+        let m = ctx.theme.regular.lerp(&ctx.theme.thick, t);
+        let radius = lerp(anchor.height() * 0.5, 22.0, t).min(shape.height() * 0.5);
+        let mut g = Glass::new(shape, Corner::Radius(radius), m).presence(presence);
+        let a = ctx.prepare_glass(key, &mut g, false);
+        ctx.painter(layer, Rect::EVERYTHING).glass(&g);
+        a.surface()
+    };
 
     // Content is laid out at full size and revealed as the bubble opens.
     let show = smoothstep(0.30, 0.85, t);
@@ -99,16 +107,17 @@ pub fn popup(ctx: &mut Context, id: Id, anchor: Rect, width: f32, f: impl FnOnce
         ui.max_rect.max.y = 1.0e5;
         ui.clip = clip;
         ui.opacity = show;
-        ui.surface = a.surface();
+        ui.surface = surface;
         ui.spacing = 2.0;
         f(&mut ui);
         used = vec2(width, ui.used().height() + 16.0);
     }
-    // The content comes into focus as the bubble opens. The blur fades with
-    // the bubble, so it never outlasts it.
-    let blur = BLUR_WHILE_FORMING * (1.0 - smoothstep(0.30, 0.95, t));
-    let inside = Corner::Radius((radius - 1.0).max(0.0));
-    forming_blur(&mut ctx.painter(layer, Rect::EVERYTHING), shape.shrink(1.0), inside, blur, presence);
+    if !flat {
+        let radius = lerp(anchor.height() * 0.5, 22.0, t).min(shape.height() * 0.5);
+        let blur = BLUR_WHILE_FORMING * (1.0 - smoothstep(0.30, 0.95, t));
+        let inside = Corner::Radius((radius - 1.0).max(0.0));
+        forming_blur(&mut ctx.painter(layer, Rect::EVERYTHING), shape.shrink(1.0), inside, blur, presence);
+    }
     if (used - s.size).length() > 0.5 {
         s.size = used;
         ctx.request_repaint();
@@ -190,6 +199,15 @@ pub fn tooltip(ctx: &mut Context, id: Id, anchor: Rect, text: &str) {
     let e = smoothstep(0.0, 1.0, t);
     let r = r.scale_from_center(0.9 + 0.1 * e, 0.9 + 0.1 * e);
     let layer = ctx.layer(Id::new("tooltip"), Order::Tooltip);
+    if ctx.theme.flat_theme {
+        let bg = ctx.theme.flat_bg;
+        let border = ctx.theme.flat_active_border;
+        let mut p = ctx.painter(layer, Rect::EVERYTHING);
+        p.fill(r, Corner::Radius(0.0), bg.fade(e));
+        p.stroke(r, Corner::Radius(0.0), 1.0, border.fade(e));
+        p.text_centered(r, &l, crate::color::Color::WHITE.fade(e), 1.0);
+        return;
+    }
     let mut g = Glass::new(r, Corner::Capsule, ctx.theme.thick).presence(e);
     g.material.shadow_radius = 14.0;
     g.material.shadow_y = 5.0;

@@ -29,6 +29,11 @@ pub struct Theme {
     pub reduce_motion: bool,
     /// Strengthens outlines and edges.
     pub increase_contrast: bool,
+    pub flat_theme: bool,
+    pub flat_bg: Color,
+    pub flat_border: Color,
+    pub flat_active_border: Color,
+    pub flat_highlight: Color,
 
     /// Material of controls and bars.
     pub regular: Material,
@@ -67,6 +72,11 @@ impl Default for Theme {
             reduce_transparency: false,
             reduce_motion: false,
             increase_contrast: false,
+            flat_theme: false,
+            flat_bg: Color::hex(0x121212),
+            flat_border: Color::hex(0x535353),
+            flat_active_border: Color::hex(0x1ed760),
+            flat_highlight: Color::hex(0x1a1a1a),
             regular: Material::REGULAR,
             clear: Material::CLEAR,
             thick: Material::THICK,

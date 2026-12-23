@@ -78,8 +78,14 @@ impl Widget for MenuItem<'_> {
         if r.hovered {
             ui.ctx.cursor = Cursor::Pointer;
         }
+        let flat = ui.ctx.theme.flat_theme;
+        let hl = ui.ctx.theme.flat_highlight;
         let mut p = ui.painter();
-        p.fill(r.rect, 14.0, fill.fade(h));
+        if flat {
+            p.fill(r.rect, Corner::Radius(0.0), hl.fade(h));
+        } else {
+            p.fill(r.rect, 14.0, fill.fade(h));
+        }
         let cy = r.rect.center().y;
         let mut x = r.rect.min.x + 12.0;
         if let Some(i) = self.icon {
@@ -163,8 +169,15 @@ impl<'a> MenuButton<'a> {
         let t = popup_progress(ui.ctx, r.id);
         let gel = PressEffect::update(ui.ctx, &r, 1.0);
         let fade = 1.0 - popup_presence(t);
+        let flat = ui.ctx.theme.flat_theme;
         let mut s = ui.surface;
-        if ui.surface.is_glass() {
+        if flat {
+            let bg = ui.ctx.theme.flat_bg.lerp(ui.ctx.theme.flat_highlight, gel.hover);
+            let border = ui.ctx.theme.flat_border.lerp(ui.ctx.theme.flat_active_border, if open { 1.0 } else { gel.hover * 0.6 });
+            let mut p = ui.painter();
+            p.fill(r.rect, Corner::Radius(0.0), bg.fade(fade));
+            p.stroke(r.rect, Corner::Radius(0.0), 1.0, border.fade(fade));
+        } else if ui.surface.is_glass() {
             let c = s.fill_color();
             ui.painter().fill(gel.rect, Corner::Capsule, c.fade(fade * (1.0 + 0.5 * gel.hover)));
         } else {

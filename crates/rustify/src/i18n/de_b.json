@@ -341,5 +341,9 @@
   "{count} week ago": "vor {count} Woche",
   "{count} weeks ago": "vor {count} Wochen",
   "{count} weeks few ago": "vor {count} Wochen",
-  "{count} weeks many ago": "vor {count} Wochen"
+  "{count} weeks many ago": "vor {count} Wochen",
+  "Pages": "Seiten",
+  "Main": "Hauptbereich",
+  "Sidebar": "Seitenleiste",
+  "Modal": "Fenster"
 }

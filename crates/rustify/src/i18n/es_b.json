@@ -341,5 +341,9 @@
   "{count} week ago": "hace {count} semana",
   "{count} weeks ago": "hace {count} semanas",
   "{count} weeks few ago": "hace {count} semanas",
-  "{count} weeks many ago": "hace {count} semanas"
+  "{count} weeks many ago": "hace {count} semanas",
+  "Pages": "Páginas",
+  "Main": "Principal",
+  "Sidebar": "Panel",
+  "Modal": "Ventana"
 }

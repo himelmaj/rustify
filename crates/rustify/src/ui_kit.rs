@@ -8,19 +8,123 @@ pub const INK: Color = Color::hex(0x1b1033);
 pub const PINK: Color = Color::hex(0xff83ac);
 pub const UV: Rect = rect(0., 0., 1., 1.);
 pub fn accent_color() -> Color {
-    css::active().accent.unwrap_or(ACCENT)
+    if css::is_text_layout() {
+        css::text_accent()
+    } else {
+        css::active().accent.unwrap_or(ACCENT)
+    }
 }
 pub fn text_color() -> Color {
-    css::active().text.unwrap_or(WHITE)
+    if css::is_text_layout() {
+        css::text_fg()
+    } else {
+        css::active().text.unwrap_or(WHITE)
+    }
 }
 pub fn muted_color() -> Color {
-    css::active().muted.unwrap_or(MUTED)
+    if css::is_text_layout() {
+        css::text_muted()
+    } else {
+        css::active().muted.unwrap_or(MUTED)
+    }
 }
 pub fn faint_color() -> Color {
-    css::active().faint.unwrap_or(FAINT)
+    if css::is_text_layout() {
+        css::active().faint.unwrap_or_else(css::text_muted)
+    } else {
+        css::active().faint.unwrap_or(FAINT)
+    }
 }
 pub fn ink_color() -> Color {
-    css::active().ink.unwrap_or(INK)
+    if css::is_text_layout() {
+        css::active().ink.unwrap_or_else(css::text_bg)
+    } else {
+        css::active().ink.unwrap_or(INK)
+    }
+}
+pub fn text_frame<R>(
+    ctx: &mut Context,
+    id: impl Hash,
+    rect: Rect,
+    title: &str,
+    order: Order,
+    pad: f32,
+    force_active: bool,
+    presence: f32,
+    f: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let rect = rect.snap(ctx.pixels_per_point);
+    let fid = Id::new(("text-frame", Id::new(id).0));
+    let layer = ctx.layer(fid, order);
+    if order != Order::Content {
+        ctx.interact(fid.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
+    }
+    let hovered = ctx.input.pointer.is_some_and(|p| rect.contains(p));
+    let active_t = ctx
+        .animate_bool(
+            fid.with("border-active"),
+            force_active || hovered,
+            Tuning::SNAP,
+        )
+        .clamp(0., 1.);
+    let bg = css::text_bg().fade(presence);
+    let border = css::text_border_inactive()
+        .lerp(css::text_border_active(), active_t)
+        .fade(presence);
+    let title_col = css::text_header_color()
+        .lerp(css::text_border_active(), active_t)
+        .fade(presence);
+    ctx.painter(layer, Rect::EVERYTHING)
+        .fill(rect, Corner::Radius(0.), bg);
+    let inner = rect.shrink(pad);
+    let out = {
+        let mut ui = Ui::new(ctx, layer, fid, inner);
+        ui.clip = rect.shrink(1.);
+        ui.surface = rust_glass::theme::Surface::Content { dark: true };
+        ui.opacity = presence;
+        f(&mut ui)
+    };
+    let title_style = TextStyle::new(12.).weight(Weight::Medium);
+    let max_title_w = (rect.width() - 20.).max(0.);
+    let title_layout = if !title.is_empty() && max_title_w >= 14. {
+        let full = ctx.text.layout(title, &title_style);
+        if full.size.x <= max_title_w + 0.5 {
+            Some(full)
+        } else {
+            let mut low = 0usize;
+            let mut high = title.chars().count();
+            while low < high {
+                let mid = (low + high).div_ceil(2);
+                let cand = format!("{}…", title.chars().take(mid).collect::<String>());
+                if ctx.text.layout(&cand, &title_style).size.x <= max_title_w {
+                    low = mid;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            if low == 0 {
+                None
+            } else {
+                let short = format!("{}…", title.chars().take(low).collect::<String>());
+                Some(ctx.text.layout(&short, &title_style))
+            }
+        }
+    } else {
+        None
+    };
+    let mut p = ctx.painter(layer, Rect::EVERYTHING);
+    p.stroke(rect, Corner::Radius(0.), 1., border);
+    if let Some(l) = title_layout {
+        let tx = (rect.left() + 10.).round();
+        let ty = (rect.top() - l.size.y * 0.5).round();
+        let tw = l.size.x.min(max_title_w);
+        if tw > 2. {
+            let cut = Rect::from_min_size(vec2(tx - 4., rect.top() - 4.), vec2(tw + 8., 8.));
+            p.fill(cut, Corner::Radius(0.), bg);
+            p.text(vec2(tx, ty), &l, title_col);
+        }
+    }
+    out
 }
 pub fn glow(ctx: &mut Context) -> ImageId {
     let mut pixels = Vec::with_capacity(256 * 256 * 4);
@@ -34,6 +138,11 @@ pub fn glow(ctx: &mut Context) -> ImageId {
 }
 pub fn background(ctx: &mut Context, g: ImageId, color: u32) {
     let s = ctx.screen;
+    if css::is_text_layout() {
+        ctx.background()
+            .fill(s, Corner::Radius(0.), css::text_bg());
+        return;
+    }
     let (w, h) = (s.width(), s.height());
     let (hue, sat, _) = Color::hex(color).to_hsv();
     let c = Color::from_hsv(hue, sat.max(0.52), 0.84);
@@ -142,6 +251,21 @@ pub fn sub(a: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {
     rect(a.left() + x, a.top() + y, w, h)
 }
 fn themed_text_color(c: Color) -> Color {
+    if css::is_text_layout() {
+        if c == WHITE {
+            return css::text_fg();
+        } else if c == MUTED {
+            return css::text_muted();
+        } else if c == FAINT {
+            return faint_color();
+        } else if c == ACCENT {
+            return css::text_active_accent();
+        } else if c == INK {
+            return ink_color();
+        } else {
+            return c;
+        }
+    }
     let theme = css::active();
     if c == WHITE {
         theme.text.unwrap_or(c)
@@ -171,7 +295,14 @@ fn draw_text(ui: &mut Ui, a: Rect, s: &str, size: f32, weight: Weight, c: Color,
     let s = s.lines().next().unwrap_or("");
     let mut l = ui.layout_text(s, &style);
     if l.size.x > a.width() + 0.05 {
-        let id = Id::new(("fit", s, size.to_bits(), weight, a.width().to_bits()));
+        let id = Id::new((
+            "fit",
+            css::is_text_layout(),
+            s,
+            size.to_bits(),
+            weight,
+            a.width().to_bits(),
+        ));
         let short = ui
             .ctx
             .try_get::<std::rc::Rc<String>>(id)
@@ -222,7 +353,13 @@ pub fn link_text_ex(
     }
     let b = rect(a.left(), a.top(), w, a.height());
     let (r, h) = hit(ui, key, b, label);
-    let c = base.lerp(ACCENT, h);
+    let hover_col = if css::is_text_layout() {
+        css::text_active_accent()
+    } else {
+        ACCENT
+    };
+    let base_col = themed_text_color(base);
+    let c = base_col.lerp(hover_col, h);
     draw_text(ui, b, label, size, weight, c, false);
     if h > 0.01 {
         let y = a.center().y + size * 0.52 + 1.;
@@ -230,7 +367,7 @@ pub fn link_text_ex(
             vec2(b.left(), y),
             vec2(b.right(), y),
             1.25,
-            ACCENT.fade(h.min(1.)),
+            hover_col.fade(h.min(1.)),
         );
     }
     (r.clicked(), r.secondary_clicked)
@@ -303,6 +440,14 @@ pub fn artist_links(
 /// Draws the explicit-content badge at the start of `a` and returns the
 /// horizontal offset for the following text.
 pub fn explicit_badge(ui: &mut Ui, a: Rect) -> f32 {
+    if css::is_text_layout() {
+        let badge = rect(a.left(), a.center().y - 7.5, 16., 15.);
+        let mut p = ui.painter();
+        p.fill(badge, Corner::Radius(0.), css::text_highlight());
+        p.stroke(badge, Corner::Radius(0.), 1., css::text_border_inactive());
+        center(ui, badge, "E", 10.5, Weight::Bold, css::text_muted());
+        return 21.;
+    }
     let badge = rect(a.left(), a.center().y - 9., 19., 18.);
     ui.painter().fill(badge, 5.5, Color::white(0.26));
     center(ui, badge, "E", 12.5, Weight::Bold, WHITE);
@@ -529,10 +674,20 @@ pub fn draw_bio(
 }
 
 pub fn title(ui: &mut Ui, s: &str) {
+    if css::is_text_layout() {
+        let a = row(ui, 34.);
+        text(ui, a, s, 20., Weight::Bold, css::text_banner());
+        return;
+    }
     let a = row(ui, 48.);
     text(ui, a, s, 33., Weight::Bold, text_color())
 }
 pub fn heading(ui: &mut Ui, s: &str) {
+    if css::is_text_layout() {
+        let a = row(ui, 26.);
+        text(ui, a, s, 14., Weight::Bold, text_color());
+        return;
+    }
     let a = row(ui, 35.);
     text(ui, a, s, 22., Weight::Bold, text_color())
 }
@@ -566,6 +721,14 @@ pub fn press(ui: &mut Ui, r: &Response) -> f32 {
         .animate_bool(r.id.with("down"), r.held, Tuning::PRESS)
 }
 pub fn surface(ui: &mut Ui, a: Rect, r: f32, t: f32) {
+    if css::is_text_layout() {
+        let bg = css::text_bg().lerp(css::text_highlight(), t.clamp(0., 1.));
+        let border = css::text_border_inactive().lerp(css::text_border_active(), (t * 0.7).clamp(0., 1.));
+        let mut p = ui.painter();
+        p.fill(a, Corner::Radius(0.), bg);
+        p.stroke(a, Corner::Radius(0.), 1., border);
+        return;
+    }
     let theme = css::active();
     let op = theme.surface_opacity.unwrap_or(1.0);
     let top = theme
@@ -589,6 +752,21 @@ pub fn icon(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, label: &str, on: bool
     let (r, h) = hit(ui, key, a, label);
     let d = press(ui, &r);
     let t = ui.ctx.animate_bool(r.id.with("on"), on, Tuning::SMOOTH);
+    if css::is_text_layout() {
+        let active_c = css::text_active_accent();
+        let fg = css::text_muted().lerp(css::text_fg(), h).lerp(active_c, t);
+        let side = a.width().min(a.height());
+        let size = (side * 0.56).clamp(13., 18.);
+        let mut p = ui.painter();
+        if h > 0.01 {
+            p.fill(a, Corner::Radius(0.), css::text_highlight().fade(h));
+        }
+        p.icon(a.center(), size, i, fg);
+        if r.hovered && !label.is_empty() {
+            tooltip(ui.ctx, r.id, r.rect, label)
+        }
+        return r.clicked();
+    }
     let b = a.shrink(d * 2.);
     let theme = css::active();
     let acc = accent_color();
@@ -640,6 +818,25 @@ pub fn play(ui: &mut Ui, key: impl Hash, a: Rect, on: bool, loading: bool) -> bo
     let (r, h) = hit(ui, key, a, if on { tr("Pause") } else { tr("Play") });
     let d = press(ui, &r);
     let t = ui.ctx.animate_bool(r.id.with("play"), on, Tuning::PRESS);
+    if css::is_text_layout() {
+        let bg = css::text_bg().lerp(css::text_highlight(), h);
+        let border = css::text_border_inactive().lerp(css::text_border_active(), h.max(t));
+        let fg = css::text_muted()
+            .lerp(css::text_fg(), h)
+            .lerp(css::text_active_accent(), t.max(h * 0.5));
+        let mut p = ui.painter();
+        p.fill(a, Corner::Radius(0.), bg);
+        p.stroke(a, Corner::Radius(0.), 1., border);
+        if !loading {
+            let ic = if on { Icon::Pause } else { Icon::Play };
+            p.icon(a.center(), (a.width().min(a.height()) * 0.48).clamp(13., 20.), ic, fg);
+        } else {
+            ui.in_rect(r.id.with("wait"), a.shrink(a.width() * 0.24), |ui| {
+                ui.add(Spinner::new().size(a.width() * 0.48).color(fg));
+            });
+        }
+        return r.clicked();
+    }
     let b = a.expand(1.45 * h - 2.8 * d);
     let theme = css::active();
     let op = theme.button_opacity.unwrap_or(1.0);
@@ -685,6 +882,31 @@ pub fn pill(ui: &mut Ui, key: impl Hash, a: Rect, s: &str, i: Option<Icon>, on: 
     let (r, h) = hit(ui, key, a, s);
     let d = press(ui, &r);
     let t = ui.ctx.animate_bool(r.id.with("sel"), on, Tuning::SNAP);
+    if css::is_text_layout() {
+        let bg = css::text_bg().lerp(css::text_highlight(), h.max(t));
+        let border = css::text_border_inactive().lerp(css::text_border_active(), t.max(h * 0.7));
+        let fg = css::text_muted().lerp(css::text_fg(), h.max(t));
+        let mut label_rect = a.shrink2(vec2(6., 0.));
+        let icon_pos = i.map(|ic| {
+            let width = ui
+                .ctx
+                .measure(s, 13., Weight::Medium)
+                .x
+                .min((a.width() - 32.).max(0.));
+            label_rect.min.x += 18.;
+            (ic, vec2(a.center().x - width * 0.5 - 6., a.center().y))
+        });
+        {
+            let mut p = ui.painter();
+            p.fill(a, Corner::Radius(0.), bg);
+            p.stroke(a, Corner::Radius(0.), 1., border);
+            if let Some((ic, pos)) = icon_pos {
+                p.icon(pos, 14., ic, fg.lerp(css::text_active_accent(), t));
+            }
+        }
+        center(ui, label_rect, s, 13., if on { Weight::Bold } else { Weight::Medium }, fg);
+        return r.clicked();
+    }
     let b = a.shrink(1.7 * d - 0.7 * h);
     let theme = css::active();
     let op = theme.button_opacity.unwrap_or(1.0);
@@ -896,6 +1118,10 @@ impl Art {
         }
     }
     pub fn wallpaper(&mut self, ctx: &mut Context, art: Option<&ImageSet>, g: ImageId, color: u32) {
+        if css::is_text_layout() {
+            background(ctx, g, color);
+            return;
+        }
         let id = art.and_then(|art| {
             art.sources.iter().find_map(|s| {
                 self.images.get_mut(&s.url).map(|e| {
@@ -1057,7 +1283,10 @@ impl Desk {
         if !ui.clip.intersects(&a) || a.width() < 0.5 || a.height() < 0.5 {
             return;
         }
-        let corner = if round {
+        let text_mode = css::is_text_layout();
+        let corner = if text_mode {
+            Corner::Radius(0.)
+        } else if round {
             Corner::Capsule
         } else {
             Corner::Radius((a.width() * 0.17).min(42.))
@@ -1109,22 +1338,37 @@ impl Desk {
             ui.ctx.request_repaint()
         }
         let mut p = ui.painter();
-        if big && shade < 0.05 {
+        if !text_mode && big && shade < 0.05 {
             p.shadow(a, corner, 19., Color::black(0.38))
         }
         if loaded.is_none() || (!instant && alpha < 1.) {
-            let (hi, lo) = if fallback == Icon::Heart {
-                (0x6439ed, 0xe7beff)
+            if text_mode {
+                p.fill(a, corner, css::text_highlight());
+                p.icon(
+                    a.center(),
+                    (a.width().min(a.height()) * 0.36).max(4.),
+                    fallback,
+                    if fallback == Icon::Heart {
+                        css::text_active_accent()
+                    } else {
+                        css::text_muted()
+                    }
+                    .fade((1. - alpha).max(0.)),
+                );
             } else {
-                (0x50496d, 0x211e32)
-            };
-            p.gradient(a, corner, Color::hex(hi), Color::hex(lo), vec2(0.65, 1.));
-            p.icon(
-                a.center(),
-                (a.width().min(a.height()) * 0.44).max(4.),
-                fallback,
-                WHITE.fade((1. - alpha).max(0.)),
-            )
+                let (hi, lo) = if fallback == Icon::Heart {
+                    (0x6439ed, 0xe7beff)
+                } else {
+                    (0x50496d, 0x211e32)
+                };
+                p.gradient(a, corner, Color::hex(hi), Color::hex(lo), vec2(0.65, 1.));
+                p.icon(
+                    a.center(),
+                    (a.width().min(a.height()) * 0.44).max(4.),
+                    fallback,
+                    WHITE.fade((1. - alpha).max(0.)),
+                )
+            }
         }
         if let Some((id, _, aspect)) = loaded {
             let aspect = aspect.max(0.01);
@@ -1149,7 +1393,12 @@ impl Desk {
         if shade > 0.001 {
             p.fill(a, corner, Color::black(shade));
         }
-        p.stroke(a, corner, 1., Color::white(0.12))
+        let stroke_c = if text_mode {
+            css::text_border_inactive().fade(0.45)
+        } else {
+            Color::white(0.12)
+        };
+        p.stroke(a, corner, 1., stroke_c)
     }
 
     /// Floating artwork used by shared-element page transitions. Prefers the
@@ -1166,7 +1415,10 @@ impl Desk {
         if !ui.clip.intersects(&a) || a.width() < 0.5 {
             return;
         }
-        let corner = if round {
+        let text_mode = css::is_text_layout();
+        let corner = if text_mode {
+            Corner::Radius(0.)
+        } else if round {
             Corner::Capsule
         } else {
             Corner::Radius((a.width() * 0.17).min(42.))

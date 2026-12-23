@@ -246,17 +246,22 @@ impl ScrollArea {
         let (old_clip, old_mask) = (ui.clip, ui.mask);
         // Room for shadows and for glass that swells under a press, on the
         // sides that do not scroll.
-        let room = vec2(if self.x { 0.0 } else { 30.0 }, if self.y { 0.0 } else { 30.0 });
+        let flat = ui.ctx.theme.flat_theme;
+        let room = if flat {
+            Vec2::ZERO
+        } else {
+            vec2(if self.x { 0.0 } else { 30.0 }, if self.y { 0.0 } else { 30.0 })
+        };
         let sides = view.expand2(room);
         ui.clip = ui.clip.intersect(sides);
-        let edge = |o: f32, m: f32| (o / 24.0).clamp(0.0, 1.0) * (m > 0.5) as u32 as f32;
-        let feather = Feather {
-            left: self.fade.left * edge(off[0], max[0]),
-            right: self.fade.right * edge(max[0] - off[0], max[0]),
-            top: self.fade.top * edge(off[1], max[1]),
-            bottom: self.fade.bottom * edge(max[1] - off[1], max[1]),
-        };
-        if self.fade.left + self.fade.right + self.fade.top + self.fade.bottom > 0.0 {
+        if !flat && self.fade.left + self.fade.right + self.fade.top + self.fade.bottom > 0.0 {
+            let edge = |o: f32, m: f32| (o / 24.0).clamp(0.0, 1.0) * (m > 0.5) as u32 as f32;
+            let feather = Feather {
+                left: self.fade.left * edge(off[0], max[0]),
+                right: self.fade.right * edge(max[0] - off[0], max[0]),
+                top: self.fade.top * edge(off[1], max[1]),
+                bottom: self.fade.bottom * edge(max[1] - off[1], max[1]),
+            };
             ui.mask = ui.painter().add_mask(sides, 0.0, false, feather);
         }
         // A vertical area centers a column narrower than itself.
@@ -362,18 +367,23 @@ impl ScrollArea {
             let left = 0.9 - (ui.ctx.time - s.last_move);
             ui.ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.001)));
         }
-        let c = Color::black(0.38).lerp(Color::white(0.45), ui.surface.darkness());
-        let alpha = s.bar.value;
+        let flat = ui.ctx.theme.flat_theme;
+        let c = if flat {
+            ui.ctx.theme.flat_border
+        } else {
+            Color::black(0.38).lerp(Color::white(0.45), ui.surface.darkness())
+        };
+        let alpha = if flat { s.bar.value.max(0.45) } else { s.bar.value };
         for (a, bar_id, hot, start, len) in bars {
             let wide = ui.ctx.animate_bool(bar_id.with("wide"), hot, Tuning::SNAP);
-            let bw = 4.0 + 3.0 * wide;
-            let i = self.bar_inset;
+            let bw = if flat { 2.0 + 4.0 * wide } else { 4.0 + 3.0 * wide };
+            let i = if flat { 3.0 } else { self.bar_inset };
             let r = if a == 1 {
                 Rect { min: vec2(view.max.x - i - bw, start), max: vec2(view.max.x - i, start + len) }
             } else {
                 Rect { min: vec2(start, view.max.y - i - bw), max: vec2(start + len, view.max.y - i) }
             };
-            ui.painter().fill(r, Corner::Capsule, c.fade(alpha));
+            ui.painter().fill(r, if flat { Corner::Radius(0.0) } else { Corner::Capsule }, c.fade(alpha));
         }
         ui.ctx.set(id, s);
         out

@@ -341,5 +341,9 @@
   "{count} week ago": "{count} tydzień temu",
   "{count} weeks ago": "{count} tygodni temu",
   "{count} weeks few ago": "{count} tygodnie temu",
-  "{count} weeks many ago": "{count} tygodni temu"
+  "{count} weeks many ago": "{count} tygodni temu",
+  "Pages": "Strony",
+  "Main": "Główna",
+  "Sidebar": "Panel",
+  "Modal": "Okno"
 }

@@ -195,7 +195,14 @@ impl Widget for TextEdit<'_> {
         if r.hovered {
             ui.ctx.cursor = Cursor::Text;
         }
-        let corner = if multi { Corner::Radius(16.0) } else { Corner::Capsule };
+        let flat = ui.ctx.theme.flat_theme;
+        let corner = if flat {
+            Corner::Radius(0.0)
+        } else if multi {
+            Corner::Radius(16.0)
+        } else {
+            Corner::Capsule
+        };
         let mut left = 14.0;
         if self.icon.is_some() {
             left += 22.0;
@@ -396,7 +403,13 @@ impl Widget for TextEdit<'_> {
         let hov = ui.ctx.animate_bool(id.with("h"), r.hovered, Tuning::SNAP);
         let accent = ui.ctx.theme.accent;
         let mut s = ui.surface;
-        if ui.surface.is_glass() {
+        if flat {
+            let bg = ui.ctx.theme.flat_bg;
+            let border = ui.ctx.theme.flat_border.lerp(ui.ctx.theme.flat_active_border, f.max(hov * 0.4));
+            let mut p = ui.painter();
+            p.fill(r.rect, Corner::Radius(0.0), bg);
+            p.stroke(r.rect, Corner::Radius(0.0), 1.0, border);
+        } else if ui.surface.is_glass() {
             let c = s.fill_color();
             ui.painter().fill(r.rect, corner, c.fade(1.0 + 0.4 * hov));
         } else {
@@ -477,7 +490,7 @@ impl Widget for TextEdit<'_> {
             p.fill(cr.shrink(1.5), Corner::Capsule, bg);
             p.icon(c, 12.0, Icon::Close, fg);
         }
-        if f > 0.01 {
+        if f > 0.01 && !flat {
             ui.painter().stroke(r.rect.expand(2.0), corner, 2.0, accent.alpha(0.55 * f.clamp(0.0, 1.0)));
         }
         let role = if self.password {

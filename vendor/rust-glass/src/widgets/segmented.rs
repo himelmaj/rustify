@@ -186,6 +186,26 @@ impl Widget for Segmented<'_> {
         // How much of the platter stays under the lifted lens.
         let clear = lerp(0.68, 0.92, ui.ctx.theme.tint_above_default());
 
+        if ui.ctx.theme.flat_theme {
+            let bg = ui.ctx.theme.flat_bg;
+            let border = ui.ctx.theme.flat_border;
+            let active_border = ui.ctx.theme.flat_active_border;
+            let hl = ui.ctx.theme.flat_highlight;
+            let mut p = ui.painter();
+            p.fill(rect, Corner::Radius(0.0), bg);
+            p.stroke(rect, Corner::Radius(0.0), 1.0, border);
+            for (i, c) in cells.iter().enumerate() {
+                if i == sel {
+                    p.fill(*c, Corner::Radius(0.0), hl);
+                    p.stroke(*c, Corner::Radius(0.0), 1.0, active_border);
+                    p.text_centered(*c, &texts[i].1, Color::WHITE, 1.0);
+                } else {
+                    p.text_centered(*c, &texts[i].0, Color::hex(0xb3b3b3), 1.0);
+                }
+            }
+            ui.focus_ring(r.id, rect, Corner::Radius(0.0));
+            return r;
+        }
         let mut p = ui.painter();
         p.fill(rect, Corner::Capsule, track_c);
         let outside = p.add_mask(thumb, Corner::Capsule, true, Feather::default());

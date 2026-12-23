@@ -235,8 +235,10 @@ pub struct TextEngine {
     /// Family name of the interface font. Change it after
     /// [`TextEngine::add_font`] to use your own font.
     pub sans: String,
+    default_sans: String,
     /// Family name of the monospace font.
     pub mono: String,
+    mono_mode: bool,
     frame: u64,
     full: bool,
     ppp: f32,
@@ -281,11 +283,20 @@ impl TextEngine {
         .unwrap_or_else(|| "sans-serif".into());
         let mono = pick(
             &db,
-            &["SF Mono", "Cascadia Mono", "Consolas", "JetBrains Mono", "Menlo", "DejaVu Sans Mono"],
+            &[
+                "JetBrains Mono",
+                "SF Mono",
+                "Cascadia Mono",
+                "Consolas",
+                "Menlo",
+                "DejaVu Sans Mono",
+                "Ubuntu Sans Mono",
+            ],
         )
         .unwrap_or_else(|| "monospace".into());
         let mut fonts = FontSystem::new_with_locale_and_db("en-US".into(), db);
         let buffer = Buffer::new(&mut fonts, Metrics::new(16.0, 20.0));
+        let default_sans = sans.clone();
         Self {
             fonts,
             swash: SwashCache::new(),
@@ -296,7 +307,9 @@ impl TextEngine {
             sprite_shelf: Shelf::new(SPRITE_ATLAS_SIZE),
             uploads: Vec::new(),
             sans,
+            default_sans,
             mono,
+            mono_mode: false,
             frame: 0,
             full: false,
             ppp: 1.0,
@@ -311,6 +324,19 @@ impl TextEngine {
     /// Adds a font file. Its family becomes available by name.
     pub fn add_font(&mut self, bytes: Vec<u8>) {
         self.fonts.db_mut().load_font_data(bytes);
+        self.layouts.clear();
+    }
+
+    pub fn set_monospace_mode(&mut self, enabled: bool) {
+        if self.mono_mode == enabled {
+            return;
+        }
+        self.mono_mode = enabled;
+        self.sans = if enabled {
+            self.mono.clone()
+        } else {
+            self.default_sans.clone()
+        };
         self.layouts.clear();
     }
 
