@@ -27,13 +27,18 @@ fn song_count(n: u64) -> String {
 }
 impl Desk {
     fn search_filters(&mut self, ui: &mut Ui) {
+        let text_mode = css::is_text_layout();
         let full = ui.available_width();
-        let gap = 8.;
+        let gap = if text_mode { 6. } else { 8. };
         let mut lines: Vec<Vec<(usize, f32)>> = Vec::new();
         let mut line = Vec::new();
         let mut used = 0.;
         for (i, label) in SEARCH_FILTERS.iter().enumerate() {
-            let w = ui.ctx.measure(tr(label), 13.5, Weight::Semibold).x + 26.;
+            let w = if text_mode {
+                ui.ctx.measure(tr(label), 12.5, Weight::Medium).x + 20.
+            } else {
+                ui.ctx.measure(tr(label), 13.5, Weight::Semibold).x + 26.
+            };
             if !line.is_empty() && used + w > full {
                 lines.push(std::mem::take(&mut line));
                 used = 0.;
@@ -44,11 +49,13 @@ impl Desk {
         if !line.is_empty() {
             lines.push(line);
         }
+        let rh = if text_mode { 26. } else { 34. };
+        let bh = if text_mode { 24. } else { 32. };
         for line in lines {
-            let r = row(ui, 34.);
+            let r = row(ui, rh);
             let mut x = r.left();
             for (i, w) in line {
-                let b = rect(x, r.top() + 1., w, 32.);
+                let b = rect(x, r.top() + 1., w, bh);
                 if pill(
                     ui,
                     ("search-filter", i),
@@ -71,11 +78,14 @@ impl Desk {
         let filter = if search { self.v.search_filter } else { 0 };
         let key = (route.clone(), filter);
         let mut position = 0.;
+        let text_mode = css::is_text_layout();
         ui.in_rect(&key, area, |ui| {
-            let mut top = 26.;
+            let mut top = if text_mode { 4. } else { 26. };
             if search {
-                ui.spacing = 8.;
-                ui.space(top - ui.spacing);
+                ui.spacing = if text_mode { 6. } else { 8. };
+                if !text_mode {
+                    ui.space(top - ui.spacing);
+                }
                 self.search_filters(ui);
                 top = 6.;
                 if let Some(place) = self.v.search_scroll.get_mut(&key).filter(|_| p.is_some()) {
@@ -86,15 +96,15 @@ impl Desk {
                 self.v.search_list = None;
             }
             let view_top = ui.next_pos().y;
-            ScrollArea::new()
+            let scroll = ScrollArea::new()
                 .id("page")
                 .height(ui.available_height())
-                .fade(14., 36.)
-                .insets(top, 128.)
-                .show(ui, |ui| {
-                    ui.spacing = 10.;
-                    self.page(ui, route, p)
-                });
+                .insets(top, if text_mode { 16. } else { 128. });
+            let scroll = if text_mode { scroll } else { scroll.fade(14., 36.) };
+            scroll.show(ui, |ui| {
+                ui.spacing = if text_mode { 8. } else { 10. };
+                self.page(ui, route, p)
+            });
             position = scroll_position(ui, "page").y;
             if search && p.is_some() && !self.v.rendering_old {
                 let y = scroll_offset(ui, "page").y;
@@ -140,39 +150,70 @@ impl Desk {
             Page::Browse(cards) => {
                 title(ui, tr("Search"));
                 heading(ui, tr("Browse all"));
+                let text_mode = css::is_text_layout();
                 let cols = (ui.available_width() / 220.).floor().max(2.) as usize;
+                let card_h = if text_mode { 76. } else { 104. };
                 for chunk in cards.chunks(cols) {
-                    let a = row(ui, 104.);
+                    let a = row(ui, card_h);
                     if !a.intersects(&ui.clip) {
                         continue;
                     }
                     let w = (a.width() + 12.) / cols as f32 - 12.;
                     for (i, c) in chunk.iter().enumerate() {
-                        let b = sub(a, i as f32 * (w + 12.), 0., w, 104.);
+                        let b = sub(a, i as f32 * (w + 12.), 0., w, card_h);
                         let (r, h) = hit(ui, (&c.uri, &c.title), b, &c.title);
                         let col = Color::hex(c.color);
-                        ui.painter().gradient(
-                            b,
-                            20.,
-                            col.lerp(WHITE, 0.12 * h),
-                            col.lerp(INK, 0.65),
-                            vec2(0.6, 1.),
-                        );
-                        self.cover(
-                            ui,
-                            sub(b, w - 79., 19., 66., 66.),
-                            &c.art,
-                            false,
-                            Icon::Music,
-                        );
-                        text(
-                            ui,
-                            sub(b, 14., 8., w - 96., 44.),
-                            &c.title,
-                            18.,
-                            Weight::Bold,
-                            WHITE,
-                        );
+                        if text_mode {
+                            {
+                                let mut p = ui.painter();
+                                p.fill(b, Corner::Radius(0.), css::text_bg().lerp(css::text_highlight(), h));
+                                p.stroke(
+                                    b,
+                                    Corner::Radius(0.),
+                                    1.,
+                                    css::text_border_inactive().lerp(css::text_border_active(), h),
+                                );
+                                p.fill(rect(b.left(), b.top(), 3., b.height()), Corner::Radius(0.), col);
+                            }
+                            self.cover(
+                                ui,
+                                sub(b, w - 66., 10., 56., 56.),
+                                &c.art,
+                                false,
+                                Icon::Music,
+                            );
+                            text(
+                                ui,
+                                sub(b, 12., 8., (w - 84.).max(24.), 32.),
+                                &c.title,
+                                14.,
+                                Weight::Bold,
+                                WHITE,
+                            );
+                        } else {
+                            ui.painter().gradient(
+                                b,
+                                20.,
+                                col.lerp(WHITE, 0.12 * h),
+                                col.lerp(INK, 0.65),
+                                vec2(0.6, 1.),
+                            );
+                            self.cover(
+                                ui,
+                                sub(b, w - 79., 19., 66., 66.),
+                                &c.art,
+                                false,
+                                Icon::Music,
+                            );
+                            text(
+                                ui,
+                                sub(b, 14., 8., w - 96., 44.),
+                                &c.title,
+                                18.,
+                                Weight::Bold,
+                                WHITE,
+                            );
+                        }
                         if r.clicked() {
                             self.go(Route::Search(c.title.clone()))
                         }
@@ -653,7 +694,13 @@ impl Desk {
                     };
                     self.v.right_targets.push((a, menu.clone()));
                     let (r, h) = hit(ui, ("recent", n), a, item_title(&item.uri, &item.title));
-                    ui.painter().fill(a, 14., Color::white(0.08 * h));
+                    if css::is_text_layout() {
+                        if h > 0.01 {
+                            ui.painter().fill(a, Corner::Radius(0.), css::text_highlight().fade(h));
+                        }
+                    } else {
+                        ui.painter().fill(a, 14., Color::white(0.08 * h));
+                    }
                     self.cover(
                         ui,
                         sub(a, 6., 6., 51., 51.),
@@ -914,12 +961,17 @@ impl Desk {
         verified: bool,
         liked: bool,
     ) {
-        let z = (ui.available_width() * 0.22).clamp(136., 213.);
-        let a = row(ui, z + 16.);
+        let text_mode = css::is_text_layout();
+        let z = if text_mode {
+            (ui.available_width() * 0.16).clamp(112., 140.)
+        } else {
+            (ui.available_width() * 0.22).clamp(136., 213.)
+        };
+        let a = row(ui, z + if text_mode { 10. } else { 16. });
         if !ui.clip.intersects(&a) {
             return;
         }
-        let cover = sub(a, 3., 6., z, z);
+        let cover = sub(a, 3., 4., z, z);
         if !self.v.rendering_old {
             self.v.hero_current = Some((self.route.clone(), cover));
             if let Some(b) = self.v.morph_back.as_mut() {
@@ -937,6 +989,49 @@ impl Desk {
                 round,
                 if liked { Icon::Heart } else { Icon::Music },
             );
+        }
+        if text_mode {
+            let tx = z + 20.;
+            let tw = (a.width() - tx - 12.).max(100.);
+            let ty = a.top() + (a.height() - 88.) * 0.5;
+            text(
+                ui,
+                rect(a.left() + tx, ty, tw, 18.),
+                &kind.to_uppercase(),
+                11.5,
+                Weight::Bold,
+                css::text_muted(),
+            );
+            let fs = (tw / 15.)
+                .clamp(20., 32.)
+                .min((tw / ui.ctx.measure(name, 28., Weight::Bold).x.max(1.) * 28.).max(18.));
+            text(
+                ui,
+                rect(a.left() + tx, ty + 20., tw, 42.),
+                name,
+                fs,
+                Weight::Bold,
+                css::text_banner(),
+            );
+            if verified {
+                let name_w = ui.ctx.measure(name, fs, Weight::Bold).x;
+                if name_w + fs * 1.1 <= tw {
+                    verified_badge(
+                        ui,
+                        vec2(a.left() + tx + name_w + fs * 0.5, ty + 41.),
+                        (fs * 0.72).clamp(14., 22.),
+                    );
+                }
+            }
+            text(
+                ui,
+                rect(a.left() + tx, ty + 64., tw, 22.),
+                meta,
+                13.,
+                Weight::Regular,
+                css::text_muted(),
+            );
+            return;
         }
         let b = sub(
             a,
@@ -1058,12 +1153,17 @@ impl Desk {
         own: bool,
     ) {
         let on = self.audio.is_context_active(u);
-        let a = row(ui, 58.);
+        let text_mode = css::is_text_layout();
+        let a = row(ui, if text_mode { 42. } else { 58. });
+        let play_sz = if text_mode { 36. } else { 50. };
+        let play_y = (a.height() - play_sz) * 0.5;
+        let icon_sz = if text_mode { 34. } else { 44. };
+        let icon_y = (a.height() - icon_sz) * 0.5;
         if !ts.is_empty() {
             if play(
                 ui,
                 "context",
-                sub(a, 0., 4., 50., 50.),
+                sub(a, 0., play_y, play_sz, play_sz),
                 on && self.audio.is_playing(),
                 on && self.audio.audio_loading,
             ) {
@@ -1082,7 +1182,7 @@ impl Desk {
             if icon(
                 ui,
                 "random",
-                sub(a, 62., 7., 44., 44.),
+                sub(a, if text_mode { 44. } else { 62. }, icon_y, icon_sz, icon_sz),
                 Icon::Shuffle,
                 tr("Shuffle"),
                 self.audio.shuffle,
@@ -1113,11 +1213,12 @@ impl Desk {
                     (false, true) => tr("Saved"),
                     (false, false) => tr("Save"),
                 };
-                let pill_w = (ui.ctx.measure(label, 14., Weight::Semibold).x + 34.).max(112.);
+                let pill_w = (ui.ctx.measure(label, if text_mode { 13. } else { 14. }, Weight::Semibold).x + 30.).max(96.);
+                let pill_h = if text_mode { 30. } else { 38. };
                 if pill(
                     ui,
                     "save",
-                    sub(a, 118., 10., pill_w, 38.),
+                    sub(a, if text_mode { 88. } else { 118. }, (a.height() - pill_h) * 0.5, pill_w, pill_h),
                     label,
                     None,
                     saved,
@@ -1141,7 +1242,7 @@ impl Desk {
         if icon(
             ui,
             "more",
-            sub(a, a.width() - 46., 7., 44., 44.),
+            sub(a, a.width() - icon_sz - 2., icon_y, icon_sz, icon_sz),
             Icon::Ellipsis,
             tr("More options"),
             false,
@@ -1150,6 +1251,93 @@ impl Desk {
         }
     }
     fn home_header(&mut self, ui: &mut Ui, h: &HomeData) {
+        if css::is_text_layout() {
+            const RUSTIFY_BANNER: [&str; 6] = [
+                r"    ____             __  _ ____     ",
+                r"   / __ \__  _______/ /_(_) __/_  __",
+                r"  / /_/ / / / / ___/ __/ / /_/ / / /",
+                r" / _, _/ /_/ (__  ) /_/ / __/ /_/ / ",
+                r"/_/ |_|\__,_/____/\__/_/_/  \__, /  ",
+                r"                           /____/   ",
+            ];
+            let avail = ui.available_width();
+            let base_size = 14.;
+            let sample_w = ui
+                .ctx
+                .measure(RUSTIFY_BANNER[1], base_size, Weight::Regular)
+                .x
+                .max(1.);
+            let size = (base_size * ((avail - 12.).max(120.) / sample_w)).clamp(7.5, base_size);
+            let line_h = (size * 1.18).ceil();
+            let banner_h = line_h * RUSTIFY_BANNER.len() as f32 + 16.;
+            let area = row(ui, banner_h);
+            let banner_col = css::text_banner();
+            let style = TextStyle::new(size).weight(Weight::Regular);
+            for (idx, line) in RUSTIFY_BANNER.iter().enumerate() {
+                let l = ui.layout_text(line, &style);
+                let pos = vec2(area.left().round(), (area.top() + 8. + idx as f32 * line_h).round());
+                ui.painter().text(pos, &l, banner_col);
+            }
+            let b = row(ui, 28.);
+            let active = match &self.route {
+                Route::Home(f) => f.clone(),
+                _ => String::new(),
+            };
+            let mut chips: Vec<_> = h
+                .chips
+                .iter()
+                .map(|c| (c.id.as_str(), c.label.as_str()))
+                .collect();
+            if !chips
+                .iter()
+                .any(|(id, label)| id.is_empty() || label.eq_ignore_ascii_case(tr("All")))
+            {
+                chips.insert(0, ("", tr("All")));
+            }
+            let all_label = tr("All");
+            let old_idx = chips.iter().position(|(id, label)| {
+                *id == active || (active.is_empty() && (*label == all_label || *label == "All"))
+            });
+            let mut pick: Option<(String, f32)> = None;
+            let mut x = b.left();
+            for (idx, (id, label)) in chips.iter().enumerate() {
+                let w = ui.ctx.measure(label, 12.5, Weight::Medium).x + 20.;
+                if x + w > b.right() && x > b.left() {
+                    break;
+                }
+                let on =
+                    active == *id || (active.is_empty() && (*label == all_label || *label == "All"));
+                if pill(
+                    ui,
+                    ("chip", *id),
+                    rect(x, b.top() + 2., w, 24.),
+                    label,
+                    None,
+                    on,
+                ) && !on
+                {
+                    let dir = if old_idx.is_none_or(|old| idx >= old) {
+                        1.
+                    } else {
+                        -1.
+                    };
+                    pick = Some(((*id).to_string(), dir));
+                }
+                x += w + 6.;
+            }
+            if let Some((id, dir)) = pick {
+                let target = Route::Home(id);
+                let wait_for_load = !self.pages.contains_key(&target);
+                self.v.home_prev = Some(h.clone());
+                self.v.home_dir = dir;
+                self.v.home_fade_only = wait_for_load;
+                self.v.home_at = ui.ctx.time;
+                self.v.home_pending = true;
+                self.v.next_transition = Some(Transition::None);
+                self.go(target);
+            }
+            return;
+        }
         let a = row(ui, 52.);
         let titlew = ui.ctx.measure(&h.greeting, 35., Weight::Bold).x;
         let compact = titlew + 390. > a.width();
@@ -1217,6 +1405,17 @@ impl Desk {
         }
     }
     fn home_sections(&mut self, ui: &mut Ui, h: &HomeData) {
+        if css::is_text_layout() {
+            for (i, s) in h.sections.iter().enumerate() {
+                let section_title = if s.title.trim().is_empty() {
+                    tr("Listen now")
+                } else {
+                    label(&s.title)
+                };
+                self.shelf(ui, section_title, &s.cards, i);
+            }
+            return;
+        }
         let width = ui.available_width();
         let first = &h.sections[0];
         let cols = (width / 285.).floor().clamp(2., 4.) as usize;
@@ -1648,8 +1847,12 @@ impl Desk {
         let d = press(ui, &r);
         let opacity = ui.opacity;
         let reveal = self.reveal(ui, a);
-        let b = a.translate(vec2(0., d - 2. * h + 8. * (1. - reveal)));
-        surface(ui, b, 17., h);
+        let b = if css::is_text_layout() {
+            a
+        } else {
+            a.translate(vec2(0., d - 2. * h + 8. * (1. - reveal)))
+        };
+        surface(ui, b, if css::is_text_layout() { 0. } else { 17. }, h);
         let z = b.height() - 10.;
         let fallback = if c.uri == COLLECTION_TRACKS_URI || c.uri == LIKED_SONGS_URI {
             Icon::Heart
@@ -1706,18 +1909,32 @@ impl Desk {
         if cards.is_empty() {
             return;
         }
-        let header = row(ui, 41.);
-        let (count, gap, w) = card_columns(header.width());
-        let a = row(ui, w + 59.);
+        let text_mode = css::is_text_layout();
+        let header = row(ui, if text_mode { 28. } else { 41. });
+        let (count, gap, w) = if text_mode {
+            let count = (header.width() / 190.).floor().clamp(2., 6.) as usize;
+            let gap = 14.;
+            (count, gap, (header.width() + gap) / count as f32 - gap)
+        } else {
+            card_columns(header.width())
+        };
+        let extra_h = if text_mode { 46. } else { 59. };
+        let a = row(ui, w + extra_h);
         if !header.union(a).intersects(&ui.clip) {
             return;
         }
         let id = ui.make_id(("shelf", number));
         text(
             ui,
-            sub(header, 0., 0., header.width() - 96., 41.),
+            sub(
+                header,
+                0.,
+                0.,
+                header.width() - if text_mode { 64. } else { 96. },
+                header.height(),
+            ),
             label,
-            23.,
+            if text_mode { 14. } else { 23. },
             Weight::Bold,
             WHITE,
         );
@@ -1729,8 +1946,12 @@ impl Desk {
                 .into_iter()
                 .enumerate()
             {
-                let b = sub(header, header.width() - 76. + i as f32 * 41., 3., 34., 34.);
-                surface(ui, b, 17., 0.);
+                let b = if text_mode {
+                    sub(header, header.width() - 56. + i as f32 * 30., 2., 24., 24.)
+                } else {
+                    sub(header, header.width() - 76. + i as f32 * 41., 3., 34., 34.)
+                };
+                surface(ui, b, if text_mode { 0. } else { 17. }, 0.);
                 if icon(
                     ui,
                     (id, i),
@@ -1752,7 +1973,7 @@ impl Desk {
             .animate(id.with("swipe"), *index as f32, Tuning::new(0.42, 0.96))
             .clamp(0., max as f32);
         let clip = ui.clip;
-        ui.clip = clip.intersect(a.expand2(vec2(34., 30.)));
+        ui.clip = clip.intersect(if text_mode { a } else { a.expand2(vec2(34., 30.)) });
         for (i, c) in cards
             .iter()
             .enumerate()
@@ -1774,15 +1995,29 @@ impl Desk {
         if cards.is_empty() {
             return;
         }
-        let header = row(ui, 41.);
-        text(ui, header, label, 23., Weight::Bold, WHITE);
+        let text_mode = css::is_text_layout();
+        let header = row(ui, if text_mode { 28. } else { 41. });
+        text(
+            ui,
+            header,
+            label,
+            if text_mode { 14. } else { 23. },
+            Weight::Bold,
+            WHITE,
+        );
         let id = ui.make_id(("grid", label));
-        let (count, gap, w) = card_columns(header.width());
-        let stride = w + 59. + gap;
+        let (count, gap, w) = if text_mode {
+            let count = (header.width() / 190.).floor().clamp(2., 6.) as usize;
+            let gap = 14.;
+            (count, gap, (header.width() + gap) / count as f32 - gap)
+        } else {
+            card_columns(header.width())
+        };
+        let extra_h = if text_mode { 46. } else { 59. };
+        let stride = w + extra_h + gap;
         let rows = cards.len().div_ceil(count);
         let area = row(ui, rows as f32 * stride - gap);
         self.v.search_list = Some((ListKind::Cards, area.top()));
-        // Covers cast a shadow past their row.
         let first = ((ui.clip.top() - 30. - area.top()) / stride)
             .floor()
             .max(0.) as usize;
@@ -1792,7 +2027,7 @@ impl Desk {
         for n in first..last.min(rows) {
             for (i, c) in cards.iter().enumerate().skip(n * count).take(count) {
                 let x = (i - n * count) as f32 * (w + gap);
-                let b = sub(area, x, n as f32 * stride, w, w + 59.);
+                let b = sub(area, x, n as f32 * stride, w, w + extra_h);
                 self.tile(ui, id.with(i), b, w, c)
             }
         }
@@ -1856,13 +2091,60 @@ impl Desk {
         let h = card_hover(ui, &r);
         let d = press(ui, &r);
         let opacity = ui.opacity;
-        let reveal = self.reveal(ui, b);
-        let cover = sub(b, 0., -4. * h, w, w).shrink(d * 2. + (1. - reveal) * w * 0.044);
         let fallback = if c.uri == COLLECTION_TRACKS_URI || c.uri == LIKED_SONGS_URI {
             Icon::Heart
         } else {
             Icon::Music
         };
+        if css::is_text_layout() {
+            if h > 0.01 {
+                ui.painter().fill(b, Corner::Radius(0.), css::text_highlight().fade(h));
+            }
+            let pad = 4.;
+            let cw = (w - pad * 2.).max(24.);
+            let cover = sub(b, pad, pad, cw, cw);
+            self.cover(ui, cover, &c.art, false, fallback);
+            text(
+                ui,
+                sub(b, pad, cw + pad + 6., cw, 19.),
+                item_title(&c.uri, &c.title),
+                13.,
+                Weight::Bold,
+                WHITE,
+            );
+            let sub_text = if c.subtitle.is_empty() {
+                label(&format!("{:?}", c.kind)).to_owned()
+            } else {
+                subtitle(&strip_html(&c.subtitle))
+            };
+            text(
+                ui,
+                sub(b, pad, cw + pad + 24., cw, 18.),
+                &sub_text,
+                12.,
+                Weight::Regular,
+                MUTED,
+            );
+            if self.card_play(
+                ui,
+                r.id,
+                sub(cover, cw - 34., cw - 34., 30., 30.),
+                c,
+                h,
+            ) {
+                self.choose(ui.ctx, c, true);
+            }
+            ui.opacity = opacity;
+            if r.clicked() && !self.morph_card(ui.ctx, c, cover, fallback) {
+                self.choose(ui.ctx, c, false);
+            }
+            if r.secondary_clicked {
+                self.card_menu(ui.ctx, c);
+            }
+            return;
+        }
+        let reveal = self.reveal(ui, b);
+        let cover = sub(b, 0., -4. * h, w, w).shrink(d * 2. + (1. - reveal) * w * 0.044);
         self.cover(ui, cover, &c.art, c.round, fallback);
         text(
             ui,

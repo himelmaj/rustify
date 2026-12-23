@@ -72,166 +72,188 @@ impl Desk {
         let mut retry = false;
         let mut open_uri: Option<String> = None;
         let panel_rect = area.scale_from_center(1. - 0.05 * (1. - t), 1. - 0.05 * (1. - t));
-        Panel::new(("credits-modal", m.opened.to_bits()), panel_rect)
-            .presence(t)
-            .order(Order::Popup)
-            .padding(24.)
-            .corner(30.)
-            .show(ctx, |ui| {
-                ui.opacity = t;
-                let full = ui.available();
-                let head = row(ui, 38.);
-                text(
+        let text_mode = css::is_text_layout();
+        let draw_credits = |ui: &mut Ui| {
+            ui.opacity = t;
+            let full = ui.available();
+            let head = row(ui, 34.);
+            text(
+                ui,
+                sub(head, 0., 0., head.width() - 48., 34.),
+                tr("Credits"),
+                if text_mode { 16. } else { 23. },
+                Weight::Bold,
+                WHITE,
+            );
+            if icon(
+                ui,
+                "credits-close",
+                sub(head, head.width() - 34., 0., 34., 34.),
+                Icon::Close,
+                tr("Close"),
+                false,
+            ) {
+                close = true;
+            }
+            let title_row = row(ui, 23.);
+            text(ui, title_row, &m.track.title, 15., Weight::Semibold, WHITE);
+            let artist_row = row(ui, 20.);
+            text(
+                ui,
+                artist_row,
+                &m.track.artist_names,
+                13.,
+                Weight::Regular,
+                MUTED,
+            );
+            ui.space(5.);
+            if !m.track.uri.starts_with("spotify:track:") {
+                let a = row(ui, 72.);
+                center(
                     ui,
-                    sub(head, 0., 0., head.width() - 48., 38.),
-                    tr("Credits"),
-                    23.,
-                    Weight::Bold,
-                    WHITE,
-                );
-                if icon(
-                    ui,
-                    "credits-close",
-                    sub(head, head.width() - 38., 0., 38., 38.),
-                    Icon::Close,
-                    tr("Close"),
-                    false,
-                ) {
-                    close = true;
-                }
-                let title_row = row(ui, 25.);
-                text(ui, title_row, &m.track.title, 16., Weight::Semibold, WHITE);
-                let artist_row = row(ui, 22.);
-                text(
-                    ui,
-                    artist_row,
-                    &m.track.artist_names,
-                    13.5,
+                    a,
+                    tr("Credits are available for Spotify tracks."),
+                    14.,
                     Weight::Regular,
                     MUTED,
                 );
-                ui.space(5.);
-                if !m.track.uri.starts_with("spotify:track:") {
-                    let a = row(ui, 72.);
+                return;
+            }
+            let Some(data) = m.data.as_ref() else {
+                if m.error {
+                    let a = row(ui, 56.);
                     center(
                         ui,
                         a,
-                        tr("Credits are available for Spotify tracks."),
-                        14.,
-                        Weight::Regular,
-                        MUTED,
+                        tr("Credits unavailable"),
+                        17.,
+                        Weight::Semibold,
+                        WHITE,
                     );
-                    return;
-                }
-                let Some(data) = m.data.as_ref() else {
-                    if m.error {
-                        let a = row(ui, 56.);
-                        center(
-                            ui,
-                            a,
-                            tr("Credits unavailable"),
-                            17.,
-                            Weight::Semibold,
-                            WHITE,
-                        );
-                        let r = row(ui, 44.);
-                        if pill(
-                            ui,
-                            "credits-retry",
-                            Rect::from_center_size(r.center(), vec2(112., 36.)),
-                            tr("Retry"),
-                            Some(Icon::Repeat),
-                            false,
-                        ) {
-                            retry = true;
-                        }
-                        ui.space(8.);
-                    } else {
-                        spinner(ui, full.center() + vec2(0., 40.), 1.);
+                    let r = row(ui, 44.);
+                    if pill(
+                        ui,
+                        "credits-retry",
+                        Rect::from_center_size(r.center(), vec2(112., 36.)),
+                        tr("Retry"),
+                        Some(Icon::Repeat),
+                        false,
+                    ) {
+                        retry = true;
                     }
-                    return;
-                };
-                if data.groups.is_empty() {
-                    let a = row(ui, 72.);
-                    center(
-                        ui,
-                        a,
-                        tr("No credits available"),
-                        15.,
-                        Weight::Regular,
-                        MUTED,
-                    );
-                    return;
+                    ui.space(8.);
+                } else {
+                    spinner(ui, full.center() + vec2(0., 40.), 1.);
                 }
-                let list_h = (ui.available_height() - 28.).max(120.);
-                ScrollArea::new()
-                    .id("credits-list")
-                    .height(list_h)
-                    .fade(8., 20.)
-                    .show(ui, |ui| {
-                        ui.spacing = 0.;
-                        for (gi, group) in data.groups.iter().enumerate() {
-                            ui.space(if gi == 0 { 4. } else { 10. });
-                            let gh = row(ui, 24.);
-                            text(ui, gh, &group.name, 12.5, Weight::Bold, ACCENT);
-                            for (pi, person) in group.people.iter().enumerate() {
-                                let b = row(ui, 38.);
-                                let key = ("credit-row", gi, pi);
-                                let clickable = person
-                                    .uri
-                                    .as_deref()
-                                    .is_some_and(|u| u.starts_with("spotify:artist:"));
-                                let (r, h) = hit(ui, key, b, &person.name);
+                return;
+            };
+            if data.groups.is_empty() {
+                let a = row(ui, 72.);
+                center(
+                    ui,
+                    a,
+                    tr("No credits available"),
+                    15.,
+                    Weight::Regular,
+                    MUTED,
+                );
+                return;
+            }
+            let list_h = (ui.available_height() - 28.).max(120.);
+            ScrollArea::new()
+                .id("credits-list")
+                .height(list_h)
+                .fade(8., 20.)
+                .show(ui, |ui| {
+                    ui.spacing = 0.;
+                    for (gi, group) in data.groups.iter().enumerate() {
+                        ui.space(if gi == 0 { 4. } else { 10. });
+                        let gh = row(ui, 24.);
+                        text(ui, gh, &group.name, 12.5, Weight::Bold, ACCENT);
+                        for (pi, person) in group.people.iter().enumerate() {
+                            let b = row(ui, 36.);
+                            let key = ("credit-row", gi, pi);
+                            let clickable = person
+                                .uri
+                                .as_deref()
+                                .is_some_and(|u| u.starts_with("spotify:artist:"));
+                            let (r, h) = hit(ui, key, b, &person.name);
+                            if text_mode {
+                                if h > 0.01 {
+                                    ui.painter().fill(b, Corner::Radius(0.), css::text_highlight().fade(h));
+                                }
+                            } else {
                                 ui.painter().fill(b, 11., Color::white(0.075 * h));
-                                let name_color = if clickable {
-                                    MUTED.lerp(WHITE, h).lerp(ACCENT, h * 0.45)
-                                } else {
-                                    WHITE
-                                };
-                                text(
-                                    ui,
-                                    sub(b, 12., 0., b.width() * 0.55, 38.),
-                                    &person.name,
-                                    14.5,
-                                    Weight::Semibold,
-                                    name_color,
-                                );
-                                if !person.role.is_empty() {
-                                    let rr =
-                                        sub(b, b.width() * 0.56, 0., b.width() * 0.44 - 12., 38.);
-                                    let l = ui.layout_text(
-                                        &person.role,
-                                        &TextStyle::new(13.5).weight(Weight::Regular),
-                                    );
-                                    let x = (rr.right() - l.size.x).max(rr.left());
-                                    ui.painter().text(
-                                        vec2(x, rr.center().y - l.size.y * 0.5),
-                                        &l,
-                                        MUTED,
-                                    );
-                                }
-                                if clickable && r.clicked() {
-                                    open_uri = person.uri.clone();
-                                }
                             }
-                        }
-                        if !data.sources.is_empty() {
-                            ui.space(10.);
-                            let s = row(ui, 24.);
+                            let name_color = if clickable {
+                                muted_color().lerp(text_color(), h).lerp(accent_color(), h * 0.45)
+                            } else {
+                                text_color()
+                            };
                             text(
                                 ui,
-                                s,
-                                &tf(
-                                    "Source: {sources}",
-                                    &[("sources", &data.sources.join(" · "))],
-                                ),
-                                12.5,
-                                Weight::Regular,
-                                FAINT,
+                                sub(b, 12., 0., b.width() * 0.55, 36.),
+                                &person.name,
+                                13.5,
+                                Weight::Semibold,
+                                name_color,
                             );
+                            if !person.role.is_empty() {
+                                let rr =
+                                    sub(b, b.width() * 0.56, 0., b.width() * 0.44 - 12., 36.);
+                                let l = ui.layout_text(
+                                    &person.role,
+                                    &TextStyle::new(13.).weight(Weight::Regular),
+                                );
+                                let x = (rr.right() - l.size.x).max(rr.left());
+                                ui.painter().text(
+                                    vec2(x, rr.center().y - l.size.y * 0.5),
+                                    &l,
+                                    muted_color(),
+                                );
+                            }
+                            if clickable && r.clicked() {
+                                open_uri = person.uri.clone();
+                            }
                         }
-                    });
-            });
+                    }
+                    if !data.sources.is_empty() {
+                        ui.space(10.);
+                        let s = row(ui, 24.);
+                        text(
+                            ui,
+                            s,
+                            &tf(
+                                "Source: {sources}",
+                                &[("sources", &data.sources.join(" · "))],
+                            ),
+                            12.5,
+                            Weight::Regular,
+                            FAINT,
+                        );
+                    }
+                });
+        };
+        if text_mode {
+            text_frame(
+                ctx,
+                ("credits-modal", m.opened.to_bits()),
+                panel_rect,
+                tr("Credits"),
+                Order::Popup,
+                20.,
+                true,
+                t,
+                draw_credits,
+            );
+        } else {
+            Panel::new(("credits-modal", m.opened.to_bits()), panel_rect)
+                .presence(t)
+                .order(Order::Popup)
+                .padding(24.)
+                .corner(30.)
+                .show(ctx, draw_credits);
+        }
         if let Some(uri) = open_uri {
             close = true;
             self.v.expanded = false;

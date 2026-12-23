@@ -320,7 +320,8 @@ impl Desk {
                     .map(|(_, v)| v.as_str())
                     .unwrap_or(tr("Selected output")),
             };
-            let b = sub(head, 115., 0., w - 359., 38.);
+            let title_x = (ui.ctx.measure(tr("Equalizer"), 19., Weight::Bold).x + 14.).max(115.);
+            let b = sub(head, title_x, 0., (w - title_x - 244.).max(40.), 38.);
             ui.painter().icon(
                 vec2(b.left() + 10., b.center().y),
                 16.,

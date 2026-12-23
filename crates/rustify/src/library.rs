@@ -10,19 +10,26 @@ impl Desk {
             .iter()
             .find(|x| x.uri == folder)
             .map_or(tr("Your Library"), |x| x.name.as_str());
-        let a = row(ui, 54.);
+        let text_mode = css::is_text_layout();
+        let a = row(ui, if text_mode { 36. } else { 54. });
         text(
             ui,
-            sub(a, 0., 0., a.width() - 150., 54.),
+            sub(a, 0., 0., a.width() - 150., a.height()),
             label,
-            33.,
+            if text_mode { 20. } else { 33. },
             Weight::Bold,
-            WHITE,
+            if text_mode { css::text_banner() } else { WHITE },
         );
         if pill(
             ui,
             "new",
-            sub(a, a.width() - 122., 7., 122., 40.),
+            sub(
+                a,
+                a.width() - if text_mode { 108. } else { 122. },
+                if text_mode { 3. } else { 7. },
+                if text_mode { 108. } else { 122. },
+                if text_mode { 30. } else { 40. },
+            ),
             tr("Create"),
             Some(Icon::Plus),
             true,
@@ -48,7 +55,8 @@ impl Desk {
         ui.space(4.);
         let filter = self.v.filter;
         let w = ui.available_width();
-        let stride = 73.;
+        let row_h = if text_mode { 46. } else { 69. };
+        let stride = if text_mode { 48. } else { 73. };
         let mut next_slot = 0usize;
         let mut max_h = 0f32;
         let mut rows: Vec<(usize, f32, f32, bool)> = Vec::new();
@@ -87,14 +95,14 @@ impl Desk {
                 .ctx
                 .animate_bool(id.with("vis"), visible, Tuning::new(0.24, 1.0));
             if visible || vis > 0.01 {
-                max_h = max_h.max(y.max(target_y) + 69.);
+                max_h = max_h.max(y.max(target_y) + row_h);
             }
             if vis > 0.01 || visible {
                 rows.push((i, y, vis, visible));
             }
         }
         ui.spacing = 0.;
-        let area = ui.allocate(vec2(w, max_h.max(if next_slot > 0 { 69. } else { 0. })));
+        let area = ui.allocate(vec2(w, max_h.max(if next_slot > 0 { row_h } else { 0. })));
         let base_alpha = ui.opacity;
         for &(i, y, vis, visible) in &rows {
             let item = &l.items[i];
@@ -110,7 +118,7 @@ impl Desk {
                 YourEpisodes => (tr("Episodes"), Icon::Mic),
                 _ => (tr("Saved"), Icon::Star),
             };
-            let b = rect(area.left(), area.top() + y, w, 69.);
+            let b = rect(area.left(), area.top() + y, w, row_h);
             if !b.intersects(&ui.clip) || vis <= 0.01 {
                 continue;
             }
@@ -125,6 +133,73 @@ impl Desk {
             if interactive {
                 let menu = Menu::library_item(item);
                 self.v.right_targets.push((b, menu));
+            }
+            if text_mode {
+                if h > 0.01 {
+                    ui.painter().fill(b, Corner::Radius(0.), css::text_highlight().fade(h));
+                }
+                self.cover(ui, sub(b, 6., 6., 34., 34.), &item.art, false, ic);
+                text(
+                    ui,
+                    sub(b, 50., 4., (w - 160.).max(40.), 20.),
+                    item_title(&item.uri, &item.name),
+                    13.5,
+                    Weight::Semibold,
+                    WHITE,
+                );
+                let subtitle = if item.subtitle.is_empty() {
+                    label.into()
+                } else {
+                    format!("{label} · {}", i18n::label(&item.subtitle))
+                };
+                text(
+                    ui,
+                    sub(b, 50., 23., (w - 160.).max(40.), 18.),
+                    &subtitle,
+                    12.,
+                    Weight::Regular,
+                    MUTED,
+                );
+                if item.pinned {
+                    ui.painter()
+                        .icon(vec2(b.right() - 102., b.center().y), 14., Icon::Pin, css::text_active_accent());
+                }
+                let u = match item.kind {
+                    LikedSongs => LIKED,
+                    YourEpisodes => "spotify:playlist:37i9dQZF1FgnTBfUlzkeKt",
+                    _ => &item.uri,
+                };
+                if item.kind != Folder {
+                    let pb = sub(b, w - 74., 8., 30., 30.);
+                    if interactive {
+                        if play(ui, ("libplay", &item.uri), pb, self.playing(u), false) {
+                            self.play_route(ui.ctx, Route::item(u));
+                        }
+                    }
+                }
+                if interactive {
+                    if secondary
+                        || icon(
+                            ui,
+                            ("libmore", &item.uri),
+                            sub(b, w - 38., 8., 30., 30.),
+                            Icon::Ellipsis,
+                            tr("Options"),
+                            false,
+                        )
+                    {
+                        self.popup(ui.ctx, Menu::library_item(item));
+                    }
+                    if clicked {
+                        if item.kind == Folder {
+                            self.go(Route::Library(u.into()));
+                        } else {
+                            self.open(ui.ctx, u);
+                        }
+                    }
+                }
+                ui.opacity = base_alpha;
+                continue;
             }
             ui.painter().fill(b, 14., Color::white(0.035 + h * 0.075));
             self.cover(
@@ -253,6 +328,7 @@ impl Desk {
             );
             return;
         }
+        let text_mode = css::is_text_layout();
         let w = ui.available_width();
         let album = w > 680.
             && !u.starts_with("spotify:album:")
@@ -266,34 +342,36 @@ impl Desk {
         let added = liked_page && w > 820.;
         const DATE_W: f32 = 150.;
         let date_x = w - 164. - 12. - DATE_W;
+        let title_x = if text_mode { 44. } else { 102. };
         let title_w = if album {
-            (w * if added { 0.38 } else { 0.43 } - 36.).max(120.)
+            (w * if added { 0.38 } else { 0.43 } - if text_mode { 10. } else { 36. }).max(120.)
         } else {
-            w - 267. - if plays { 151. } else { 0. }
+            w - if text_mode { 210. } else { 267. } - if plays { 151. } else { 0. }
         };
-        let head = row(ui, 28.);
+        let head = row(ui, if text_mode { 24. } else { 28. });
         text(
             ui,
-            sub(head, 14., 0., 20., 28.),
+            sub(head, 14., 0., 20., head.height()),
             "#",
-            14.,
+            if text_mode { 12.5 } else { 14. },
             Weight::Medium,
             FAINT,
         );
         text(
             ui,
-            sub(head, 46., 0., 160., 28.),
+            sub(head, title_x, 0., 160., head.height()),
             tr("Title"),
-            14.,
+            if text_mode { 12.5 } else { 14. },
             Weight::Medium,
             FAINT,
         );
+        let album_x = title_x + title_w + 16.;
         if album {
             text(
                 ui,
-                sub(head, title_w + 119., 0., 120., 28.),
+                sub(head, if text_mode { album_x } else { title_w + 119. }, 0., 120., head.height()),
                 tr("Album"),
-                14.,
+                if text_mode { 12.5 } else { 14. },
                 Weight::Medium,
                 FAINT,
             )
@@ -301,9 +379,9 @@ impl Desk {
         if added {
             text(
                 ui,
-                sub(head, date_x, 0., DATE_W, 28.),
+                sub(head, date_x, 0., DATE_W, head.height()),
                 tr("Date added"),
-                14.,
+                if text_mode { 12.5 } else { 14. },
                 Weight::Medium,
                 FAINT,
             );
@@ -311,33 +389,39 @@ impl Desk {
         if plays {
             center(
                 ui,
-                sub(head, w - 302., 0., 126., 28.),
+                sub(head, w - 302., 0., 126., head.height()),
                 tr("Plays"),
-                14.,
+                if text_mode { 12.5 } else { 14. },
                 Weight::Medium,
                 FAINT,
             );
         }
         ui.painter().icon(
             vec2(head.right() - 84., head.center().y),
-            16.,
+            if text_mode { 14. } else { 16. },
             Icon::Clock,
-            FAINT,
+            faint_color(),
         );
         ui.painter().fill(
             rect(head.left(), head.bottom(), w, 1.),
             0.,
-            Color::white(0.1),
+            if text_mode {
+                css::text_border_inactive()
+            } else {
+                Color::white(0.1)
+            },
         );
+        let row_stride = if text_mode { 42. } else { 60. };
+        let row_h = if text_mode { 40. } else { 58. };
         let len = order.map_or(ts.len(), |o| o.len().min(ts.len()));
         let n = limit.unwrap_or(len).min(len);
-        let area = row(ui, 60. * n as f32);
-        let first = ((ui.clip.top() - area.top()) / 60.).floor().max(0.) as usize;
-        let last = (((ui.clip.bottom() - area.top()) / 60.).ceil().max(0.) as usize).min(n);
+        let area = row(ui, row_stride * n as f32);
+        let first = ((ui.clip.top() - area.top()) / row_stride).floor().max(0.) as usize;
+        let last = (((ui.clip.bottom() - area.top()) / row_stride).ceil().max(0.) as usize).min(n);
         for i in first..last {
             let src = order.map_or(i, |o| o.get(i).copied().unwrap_or(i));
             let t = &ts[src];
-            let b = sub(area, 0., 60. * i as f32, w, 58.);
+            let b = sub(area, 0., row_stride * i as f32, w, row_h);
             let id = ui.make_id(("track", limit, i, &t.uri));
             let source = editable.and_then(|l| {
                 l.uids
@@ -362,23 +446,44 @@ impl Desk {
             let active = ui
                 .ctx
                 .animate_bool(id.with("row-active"), on, Tuning::new(0.34, 1.0));
-            ui.painter().fill(
-                b,
-                13.,
-                Color::white(0.075 * hover).lerp(ACCENT.fade(0.115), active),
-            );
-            let index = sub(b, 0., 0., 39., 58.);
+            if text_mode {
+                if on || hover > 0.01 {
+                    ui.painter().fill(
+                        b,
+                        Corner::Radius(0.),
+                        css::text_highlight().fade(if on { 1. } else { hover }),
+                    );
+                }
+                if on {
+                    ui.painter().fill(
+                        rect(b.left(), b.top() + 3., 2., b.height() - 6.),
+                        Corner::Radius(0.),
+                        css::text_active_accent(),
+                    );
+                }
+            } else {
+                ui.painter().fill(
+                    b,
+                    13.,
+                    Color::white(0.075 * hover).lerp(ACCENT.fade(0.115), active),
+                );
+            }
+            let index = sub(b, 0., 0., 39., row_h);
             let vis = hover.max(active).clamp(0., 1.);
             if vis > 0.01 {
                 ui.painter().icon(
                     index.center(),
-                    18.,
+                    if text_mode { 14. } else { 18. },
                     if on && self.audio.is_playing() {
                         Icon::Pause
                     } else {
                         Icon::Play
                     },
-                    ACCENT.fade(vis),
+                    if text_mode {
+                        css::text_active_accent().fade(vis)
+                    } else {
+                        ACCENT.fade(vis)
+                    },
                 );
             }
             if vis < 0.99 {
@@ -386,26 +491,50 @@ impl Desk {
                     ui,
                     index,
                     &(i + 1).to_string(),
-                    15.,
+                    if text_mode { 12.5 } else { 15. },
                     Weight::Regular,
-                    MUTED.fade(1. - vis),
+                    muted_color().fade(1. - vis),
                 );
             }
-            self.cover(ui, sub(b, 44., 7., 44., 44.), &t.art, false, Icon::Music);
+            if !text_mode {
+                self.cover(ui, sub(b, 44., 7., 44., 44.), &t.art, false, Icon::Music);
+            }
             text(
                 ui,
-                sub(b, 102., 4., title_w, 26.),
+                sub(
+                    b,
+                    title_x,
+                    if text_mode { 2. } else { 4. },
+                    title_w,
+                    if text_mode { 19. } else { 26. },
+                ),
                 item_title(&t.uri, &t.title),
-                15.5,
-                Weight::Semibold,
-                WHITE.lerp(ACCENT, active),
+                if text_mode { 13.5 } else { 15.5 },
+                if text_mode && on {
+                    Weight::Bold
+                } else {
+                    Weight::Semibold
+                },
+                if text_mode {
+                    css::text_fg().lerp(css::text_active_accent(), active)
+                } else {
+                    WHITE.lerp(ACCENT, active)
+                },
             );
+            let artist_y = if text_mode { 20. } else { 29. };
+            let artist_h = if text_mode { 17. } else { 22. };
             let artist_x = if t.explicit {
-                102. + explicit_badge(ui, sub(b, 102., 29., 17., 22.))
+                title_x + explicit_badge(ui, sub(b, title_x, artist_y, 17., artist_h))
             } else {
-                102.
+                title_x
             };
-            let artists = sub(b, artist_x, 29., (title_w - (artist_x - 102.)).max(20.), 22.);
+            let artists = sub(
+                b,
+                artist_x,
+                artist_y,
+                (title_w - (artist_x - title_x)).max(20.),
+                artist_h,
+            );
             let mut artist_targets = Vec::new();
             let artist_hit = artist_links(
                 ui,
@@ -413,7 +542,7 @@ impl Desk {
                 artists,
                 &t.artists,
                 &t.artist_names,
-                14.5,
+                if text_mode { 12. } else { 14.5 },
                 Weight::Regular,
                 MUTED,
                 &mut artist_targets,
@@ -431,15 +560,23 @@ impl Desk {
                 }
             }
             if let Some(al) = t.album.as_ref().filter(|_| album) {
+                let col_x = if text_mode { album_x } else { title_w + 119. };
                 let album_w = (w
-                    - title_w
-                    - 295.
+                    - col_x
+                    - 176.
                     - if plays { 140. } else { 0. }
                     - if added { DATE_W + 24. } else { 0. })
                 .max(60.);
-                let a = sub(b, title_w + 119., 0., album_w, 58.);
+                let a = sub(b, col_x, 0., album_w, row_h);
                 let (link, h) = hit(ui, id.with("album"), a, &al.name);
-                text(ui, a, &al.name, 14.5, Weight::Regular, MUTED.lerp(WHITE, h));
+                text(
+                    ui,
+                    a,
+                    &al.name,
+                    if text_mode { 12.5 } else { 14.5 },
+                    Weight::Regular,
+                    muted_color().lerp(text_color(), h),
+                );
                 if link.clicked() && !al.uri.is_empty() {
                     self.open(ui.ctx, &al.uri)
                 }
@@ -447,9 +584,9 @@ impl Desk {
             if added {
                 text(
                     ui,
-                    sub(b, date_x, 0., DATE_W, 58.),
+                    sub(b, date_x, 0., DATE_W, row_h),
                     &format_added_at(&t.added_at),
-                    14.5,
+                    if text_mode { 12.5 } else { 14.5 },
                     Weight::Regular,
                     MUTED,
                 );
@@ -458,19 +595,21 @@ impl Desk {
                 if let Some(n) = t.playcount {
                     center(
                         ui,
-                        sub(b, w - 302., 0., 126., 58.),
+                        sub(b, w - 302., 0., 126., row_h),
                         &format_count(n),
-                        13.,
+                        if text_mode { 12. } else { 13. },
                         Weight::Regular,
                         MUTED,
                     );
                 }
             }
+            let btn_sz = if text_mode { 28. } else { 36. };
+            let btn_y = (row_h - btn_sz) * 0.5;
             if !local_files::is_local_uri(&t.uri)
                 && icon(
                     ui,
                     id.with("like"),
-                    sub(b, w - 164., 11., 36., 36.),
+                    sub(b, w - 164., btn_y, btn_sz, btn_sz),
                     Icon::Heart,
                     tr("Save"),
                     self.saved(&t.uri),
@@ -480,9 +619,9 @@ impl Desk {
             }
             center(
                 ui,
-                sub(b, w - 123., 0., 75., 58.),
+                sub(b, w - 123., 0., 75., row_h),
                 &format_ms(t.duration_ms),
-                14.5,
+                if text_mode { 12.5 } else { 14.5 },
                 Weight::Regular,
                 MUTED,
             );
@@ -503,7 +642,7 @@ impl Desk {
             let dots_clicked = icon(
                 ui,
                 id.with("dots"),
-                sub(b, w - 42., 11., 36., 36.),
+                sub(b, w - 42., btn_y, btn_sz, btn_sz),
                 Icon::Ellipsis,
                 tr("Song options"),
                 false,
@@ -745,8 +884,15 @@ impl Desk {
             let badge_w = ui.ctx.measure(badge, 11.5, Weight::Semibold).x + 22.;
             let bx = (a.left() + text_w + 10.).min((a.right() - badge_w).max(a.left()));
             let b = rect(bx, a.center().y - 11., badge_w, 22.);
-            ui.painter().fill(b, Corner::Capsule, Color::hex(0x3b82f6));
-            center(ui, b, badge, 11.5, Weight::Semibold, WHITE);
+            if css::is_text_layout() {
+                let mut p = ui.painter();
+                p.fill(b, Corner::Radius(0.), css::text_highlight());
+                p.stroke(b, Corner::Radius(0.), 1., css::text_active_accent());
+                center(ui, b, badge, 11.5, Weight::Semibold, css::text_active_accent());
+            } else {
+                ui.painter().fill(b, Corner::Capsule, Color::hex(0x3b82f6));
+                center(ui, b, badge, 11.5, Weight::Semibold, WHITE);
+            }
         } else {
             text(
                 ui,
@@ -1047,9 +1193,27 @@ impl Desk {
         shortcuts(ui);
     }
     fn setting(&self, ui: &mut Ui, label: &str) -> Rect {
-        let a = row(ui, 48.);
+        let text_mode = css::is_text_layout();
+        let h = if text_mode { 40. } else { 48. };
+        let a = row(ui, h);
         let w = a.width();
         let size = (w * 0.47).min(266.);
+        if text_mode {
+            ui.painter().fill(
+                rect(a.left(), a.bottom() - 1., w, 1.),
+                Corner::Radius(0.),
+                css::text_border_inactive().fade(0.35),
+            );
+            text(
+                ui,
+                sub(a, 6., 0., w - size - 24., h),
+                label,
+                13.5,
+                Weight::Medium,
+                text_color(),
+            );
+            return sub(a, w - size - 6., 5., size, 30.);
+        }
         let theme = css::active();
         let op = theme.surface_opacity.unwrap_or(1.0);
         let fill = theme
@@ -1094,7 +1258,13 @@ fn shortcuts(ui: &mut Ui) {
             let x = i as f32 * width;
             let w = (ui.ctx.measure(key, 13., Weight::Semibold).x + 16.).max(28.);
             let cap = sub(line, x, 1., w, 26.);
-            ui.painter().fill(cap, 7., Color::white(0.09));
+            if css::is_text_layout() {
+                let mut p = ui.painter();
+                p.fill(cap, Corner::Radius(0.), css::text_highlight());
+                p.stroke(cap, Corner::Radius(0.), 1., css::text_border_inactive());
+            } else {
+                ui.painter().fill(cap, 7., Color::white(0.09));
+            }
             center(ui, cap, key, 13., Weight::Semibold, text_color());
             let desc = sub(line, x + w + 9., 0., width - w - 14., 28.);
             text(ui, desc, label, 14., Weight::Regular, MUTED);

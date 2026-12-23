@@ -106,6 +106,49 @@ pub fn controls(ctx: &mut Context, w: &Window) {
     let layer = ctx.layer(id, Order::Bar);
     let top = sub(a, 6., 6., a.width() - 12., 29.);
     let mut ui = Ui::new(ctx, layer, id, top);
+    if css::is_text_layout() {
+        text(
+            &mut ui,
+            rect(14., 5., 140., 24.),
+            "Rustify",
+            12.5,
+            Weight::Bold,
+            css::text_muted(),
+        );
+        for (n, (label, i)) in [
+            ("Minimize window", Icon::Minus),
+            ("Maximize window", Icon::Expand),
+            ("Close window", Icon::Close),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let b = rect(a.right() - 102. + n as f32 * 30., 4., 28., 24.);
+            let (r, t) = hit(&mut ui, label, b, label);
+            let hover_bg = if n == 2 {
+                Color::hex(0xe22134).fade(t * 0.85)
+            } else {
+                css::text_highlight().fade(t)
+            };
+            let fg = css::text_muted().lerp(css::text_fg(), t);
+            let mut p = ui.painter();
+            if t > 0.01 {
+                p.fill(b, Corner::Radius(0.), hover_bg);
+            }
+            p.icon(b.center(), 12., i, fg);
+            if r.clicked() {
+                match n {
+                    0 => w.set_minimized(true),
+                    1 => w.set_maximized(!w.is_maximized()),
+                    _ => ui
+                        .ctx
+                        .host_commands
+                        .push(rust_glass::context::HostCommand::Close),
+                }
+            }
+        }
+        return;
+    }
     text(
         &mut ui,
         rect(24., 7., 100., 26.),

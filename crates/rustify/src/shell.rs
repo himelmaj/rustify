@@ -173,24 +173,60 @@ impl Desk {
             g,
             hint.or(color).unwrap_or(0x9a60ac),
         );
-        let top = if self.v.fullscreen { 12. } else { 42. };
+        let text_mode = css::is_text_layout();
+        let top = if self.v.fullscreen {
+            12.
+        } else if text_mode {
+            36.
+        } else {
+            42.
+        };
         let compact_target = w < 1010. || self.extra.compact;
         let fold = ctx
             .animate_bool(Id::new("side-fold"), compact_target, Tuning::new(0.22, 1.0))
             .clamp(0., 1.);
-        let wide_sw = (w * 0.184).clamp(216., 284.);
-        let sw = wide_sw + (68. - wide_sw) * fold;
+        let wide_sw = if text_mode {
+            (w * 0.205).clamp(210., 260.)
+        } else {
+            (w * 0.184).clamp(216., 284.)
+        };
+        let sw = wide_sw + (if text_mode { 56. } else { 68. } - wide_sw) * fold;
         let narrow = fold > 0.5;
-        let bw = (w - 32.).min(1610.);
-        let bar = rect((w - bw) * 0.5, h - 108., bw, 94.);
+        let pad = 12.;
+        let bar = if text_mode {
+            let bh = 84.;
+            rect(pad, h - pad - bh, (w - pad * 2.).max(200.), bh)
+        } else {
+            let bw = (w - 32.).min(1610.);
+            rect((w - bw) * 0.5, h - 108., bw, 94.)
+        };
         let pane = ctx
             .animate_bool(Id::new("drawer"), self.v.pane != Pane::None, Tuning::SMOOTH)
             .clamp(0., 1.);
         let pw = (w * 0.28).clamp(314., 460.);
-        let side = rect(16., top, sw, bar.top() - top - 14.);
-        let left = side.right() + 24.;
-        let main = rect(left, top + 59., w - left - 26., h - top - 59.);
-        let body = rect(left, main.top(), main.width(), main.height());
+        let side = if text_mode {
+            rect(pad, top, sw, (bar.top() - pad - top).max(160.))
+        } else {
+            rect(16., top, sw, bar.top() - top - 14.)
+        };
+        let left = side.right() + if text_mode { pad } else { 24. };
+        let main_frame = rect(
+            left,
+            top,
+            (w - left - pad).max(200.),
+            (bar.top() - pad - top).max(120.),
+        );
+        let main = if text_mode {
+            rect(
+                main_frame.left() + 14.,
+                main_frame.top() + 46.,
+                (main_frame.width() - 28.).max(160.),
+                (main_frame.height() - 54.).max(60.),
+            )
+        } else {
+            rect(left, top + 59., w - left - 26., h - top - 59.)
+        };
+        let body = rect(main.left(), main.top(), main.width(), main.height());
         if let Some(m) = self.v.cover_morph.clone() {
             let ready = p.is_some();
             let x = if m.at >= 0. {
@@ -316,100 +352,245 @@ impl Desk {
         let lang_alpha = lang_ease.unwrap_or(1.);
         let lang_slide = lang_ease.map_or(0., |e| 8. * (1. - e));
         if chrome > 0.001 {
-            region(ctx, "content", body, |ui| {
-                let clip = body.expand(42.);
-                ui.clip = clip;
-                if let Some((_, _, inn, _)) = slide {
-                    if old_a > 0.001 {
-                        if let Some(old_route) = self.v.prev_route.clone() {
-                            let old_page = self.v.prev_page.clone();
-                            if old_page.is_some() || old_route == Route::Settings {
-                                let base_opacity = (1. - t) * chrome;
-                                ui.add_enabled(false, |ui| {
-                                    ui.opacity = (base_opacity * old_a).clamp(0., 1.);
-                                    self.v.rendering_old = true;
-                                    self.page_view(
-                                        ui,
-                                        &old_route,
-                                        old_page.as_deref(),
-                                        body.translate(vec2(old_dx, old_dy)),
-                                    );
-                                    self.v.rendering_old = false;
-                                });
+            if text_mode {
+                let pages_h: f32 = if side.height() < 460. { 184. } else { 206. };
+                let pages_rect = rect(side.left(), side.top(), side.width(), pages_h.min(side.height()));
+                let lib_top = pages_rect.bottom() + pad;
+                let lib_rect = rect(
+                    side.left(),
+                    lib_top,
+                    side.width(),
+                    (side.bottom() - lib_top).max(60.),
+                );
+                text_frame(
+                    ctx,
+                    "pages",
+                    pages_rect,
+                    tr("Pages"),
+                    Order::Bar,
+                    8.,
+                    false,
+                    chrome,
+                    |ui| {
+                        let opacity = ui.opacity;
+                        ui.opacity = opacity * lang_alpha;
+                        self.side_pages_text(ui, narrow);
+                        ui.opacity = opacity;
+                    },
+                );
+                if side.bottom() - lib_top >= 60. {
+                    text_frame(
+                        ctx,
+                        "library",
+                        lib_rect,
+                        tr("Library"),
+                        Order::Bar,
+                        8.,
+                        false,
+                        chrome,
+                        |ui| {
+                            let opacity = ui.opacity;
+                            ui.opacity = opacity * lang_alpha;
+                            self.side_library_text(ui, narrow);
+                            ui.opacity = opacity;
+                        },
+                    );
+                }
+                text_frame(
+                    ctx,
+                    "main",
+                    main_frame,
+                    tr("Main"),
+                    Order::Content,
+                    0.,
+                    false,
+                    chrome,
+                    |ui| {
+                        let tb = rect(
+                            main_frame.left() + 14.,
+                            main_frame.top() + 10.,
+                            (main_frame.width() - 28.).max(160.),
+                            32.,
+                        );
+                        self.toolbar_text(ui, tb);
+                        ui.clip = body;
+                        if let Some((_, _, inn, _)) = slide {
+                            if old_a > 0.001 {
+                                if let Some(old_route) = self.v.prev_route.clone() {
+                                    let old_page = self.v.prev_page.clone();
+                                    if old_page.is_some() || old_route == Route::Settings {
+                                        let base_opacity = (1. - t) * chrome;
+                                        ui.add_enabled(false, |ui| {
+                                            ui.opacity = (base_opacity * old_a).clamp(0., 1.);
+                                            self.v.rendering_old = true;
+                                            self.page_view(
+                                                ui,
+                                                &old_route,
+                                                old_page.as_deref(),
+                                                body.translate(vec2(old_dx, old_dy)),
+                                            );
+                                            self.v.rendering_old = false;
+                                        });
+                                    }
+                                }
+                            }
+                            if inn >= 1. {
+                                self.v.prev_page = None;
+                                self.v.prev_route = None;
                             }
                         }
-                    }
-                    if inn >= 1. {
-                        self.v.prev_page = None;
-                        self.v.prev_route = None;
-                    }
-                }
-                ui.opacity = (1. - t) * chrome * slide_a * page_in * lang_alpha;
-                let route = self.route.clone();
-                let area = body.translate(vec2(new_dx, new_dy + lang_slide));
-                let page_scroll = self.page_view(ui, &route, p.as_deref(), area);
-                ui.opacity = 1.;
-                self.draw_cover_morph(ui, body, p.is_some(), page_scroll);
-            });
-            let spinner_alpha = if let Some(done) = self.v.loading_done {
-                let v = ((ctx.time - done) / SPINNER_FADE).clamp(0., 1.) as f32;
-                if v >= 1. {
-                    self.v.loading_done = None;
-                    self.v.loading_out_from = 0.;
-                    0.
-                } else {
-                    ctx.request_repaint();
-                    self.v.loading_out_from * (1. - v * v * (3. - 2. * v))
-                }
-            } else if p.is_none() {
-                if let Some(since) = self.v.loading_since {
-                    let v = ((ctx.time - since) / SPINNER_FADE).clamp(0., 1.) as f32;
-                    if v < 1. {
+                        ui.opacity = (1. - t) * chrome * slide_a * page_in * lang_alpha;
+                        let route = self.route.clone();
+                        let area = body.translate(vec2(new_dx, new_dy + lang_slide));
+                        let page_scroll = self.page_view(ui, &route, p.as_deref(), area);
+                        ui.opacity = 1.;
+                        self.draw_cover_morph(ui, body, p.is_some(), page_scroll);
+                    },
+                );
+                let spinner_alpha = if let Some(done) = self.v.loading_done {
+                    let v = ((ctx.time - done) / SPINNER_FADE).clamp(0., 1.) as f32;
+                    if v >= 1. {
+                        self.v.loading_done = None;
+                        self.v.loading_out_from = 0.;
+                        0.
+                    } else {
                         ctx.request_repaint();
+                        self.v.loading_out_from * (1. - v * v * (3. - 2. * v))
                     }
-                    1. - (1. - v).powi(3)
+                } else if p.is_none() {
+                    if let Some(since) = self.v.loading_since {
+                        let v = ((ctx.time - since) / SPINNER_FADE).clamp(0., 1.) as f32;
+                        if v < 1. {
+                            ctx.request_repaint();
+                        }
+                        1. - (1. - v).powi(3)
+                    } else {
+                        0.
+                    }
                 } else {
                     0.
+                };
+                if spinner_alpha > 0.002 && !ctx.theme.reduce_motion {
+                    region(ctx, "loading", body, |ui| {
+                        spinner(ui, body.center(), spinner_alpha)
+                    })
                 }
             } else {
-                0.
-            };
-            if spinner_alpha > 0.002 && !ctx.theme.reduce_motion {
-                region(ctx, "loading", body, |ui| {
-                    spinner(ui, body.center(), spinner_alpha)
-                })
-            }
-            Panel::new("sidebar", side)
-                .presence(chrome)
-                .padding(11.)
-                .corner(30.)
-                .show(ctx, |ui| {
-                    let opacity = ui.opacity;
-                    ui.opacity = opacity * lang_alpha;
-                    self.side(ui, narrow);
-                    ui.opacity = opacity;
+                region(ctx, "content", body, |ui| {
+                    let clip = body.expand(42.);
+                    ui.clip = clip;
+                    if let Some((_, _, inn, _)) = slide {
+                        if old_a > 0.001 {
+                            if let Some(old_route) = self.v.prev_route.clone() {
+                                let old_page = self.v.prev_page.clone();
+                                if old_page.is_some() || old_route == Route::Settings {
+                                    let base_opacity = (1. - t) * chrome;
+                                    ui.add_enabled(false, |ui| {
+                                        ui.opacity = (base_opacity * old_a).clamp(0., 1.);
+                                        self.v.rendering_old = true;
+                                        self.page_view(
+                                            ui,
+                                            &old_route,
+                                            old_page.as_deref(),
+                                            body.translate(vec2(old_dx, old_dy)),
+                                        );
+                                        self.v.rendering_old = false;
+                                    });
+                                }
+                            }
+                        }
+                        if inn >= 1. {
+                            self.v.prev_page = None;
+                            self.v.prev_route = None;
+                        }
+                    }
+                    ui.opacity = (1. - t) * chrome * slide_a * page_in * lang_alpha;
+                    let route = self.route.clone();
+                    let area = body.translate(vec2(new_dx, new_dy + lang_slide));
+                    let page_scroll = self.page_view(ui, &route, p.as_deref(), area);
+                    ui.opacity = 1.;
+                    self.draw_cover_morph(ui, body, p.is_some(), page_scroll);
                 });
-            self.toolbar(ctx, rect(left, top, main.width(), 52.), chrome);
+                let spinner_alpha = if let Some(done) = self.v.loading_done {
+                    let v = ((ctx.time - done) / SPINNER_FADE).clamp(0., 1.) as f32;
+                    if v >= 1. {
+                        self.v.loading_done = None;
+                        self.v.loading_out_from = 0.;
+                        0.
+                    } else {
+                        ctx.request_repaint();
+                        self.v.loading_out_from * (1. - v * v * (3. - 2. * v))
+                    }
+                } else if p.is_none() {
+                    if let Some(since) = self.v.loading_since {
+                        let v = ((ctx.time - since) / SPINNER_FADE).clamp(0., 1.) as f32;
+                        if v < 1. {
+                            ctx.request_repaint();
+                        }
+                        1. - (1. - v).powi(3)
+                    } else {
+                        0.
+                    }
+                } else {
+                    0.
+                };
+                if spinner_alpha > 0.002 && !ctx.theme.reduce_motion {
+                    region(ctx, "loading", body, |ui| {
+                        spinner(ui, body.center(), spinner_alpha)
+                    })
+                }
+                Panel::new("sidebar", side)
+                    .presence(chrome)
+                    .padding(11.)
+                    .corner(30.)
+                    .show(ctx, |ui| {
+                        let opacity = ui.opacity;
+                        ui.opacity = opacity * lang_alpha;
+                        self.side(ui, narrow);
+                        ui.opacity = opacity;
+                    });
+                self.toolbar(ctx, rect(left, top, main.width(), 52.), chrome);
+            }
         }
         if expand > 0.001 {
             let full = rect(16., top, w - 32., side.height());
             self.full(ctx, full, expand);
         }
         if pane > 0.001 {
-            let y = if expand > 0.5 { top } else { main.top() };
-            let area = rect(w - 16. - pw + (1. - pane) * 44., y, pw, side.bottom() - y);
+            let y = if expand > 0.5 || text_mode { top } else { main.top() };
+            let margin = if text_mode { pad } else { 16. };
+            let area = rect(w - margin - pw + (1. - pane) * 44., y, pw, side.bottom() - y);
             self.drawer(ctx, area, pane)
         }
         self.search_history(ctx, bar.top());
-        Panel::new("player", bar)
-            .padding(0.)
-            .corner(33.)
-            .show(ctx, |ui| {
-                let opacity = ui.opacity;
-                ui.opacity = opacity * lang_alpha;
-                self.bar(ui, bar);
-                ui.opacity = opacity;
-            });
+        if text_mode {
+            text_frame(
+                ctx,
+                "player",
+                bar,
+                tr("Playing"),
+                Order::Bar,
+                0.,
+                false,
+                1.,
+                |ui| {
+                    let opacity = ui.opacity;
+                    ui.opacity = opacity * lang_alpha;
+                    self.bar(ui, bar);
+                    ui.opacity = opacity;
+                },
+            );
+        } else {
+            Panel::new("player", bar)
+                .padding(0.)
+                .corner(33.)
+                .show(ctx, |ui| {
+                    let opacity = ui.opacity;
+                    ui.opacity = opacity * lang_alpha;
+                    self.bar(ui, bar);
+                    ui.opacity = opacity;
+                });
+        }
         self.dj_panel(ctx);
         self.menu(ctx);
         self.credits_modal(ctx);
@@ -474,137 +655,187 @@ impl Desk {
         let mut clear = false;
         let mut opened: Option<(RecentItem, Rect, bool, Icon)> = None;
         let loading = self.v.history_loading;
-        Panel::new("search-history", prect)
-            .presence(t)
-            .order(Order::Window)
-            .padding(pad)
-            .corner(26.)
-            .show(ctx, |ui| {
-                ui.opacity *= t;
-                ui.spacing = 6.;
-                let h = row(ui, 28.);
-                text(ui, h, tr("Search history"), 17., Weight::Bold, WHITE);
-                if items.is_empty() {
-                    let a = row(ui, 48.);
-                    text(
-                        ui,
-                        a,
-                        if loading {
-                            tr("Loading history…")
-                        } else {
-                            tr("No recent searches yet.")
-                        },
-                        14.,
-                        Weight::Regular,
-                        MUTED,
-                    );
-                } else {
-                    let list_h = (ui.available_height() - 48.).max(30.);
-                    ScrollArea::new()
-                        .id("search-history-list")
-                        .height(list_h)
-                        .fade(4., 14.)
-                        .show(ui, |ui| {
-                            ui.spacing = 0.;
-                            for (i, item) in items.iter().enumerate() {
-                                let b = row(ui, row_h);
-                                if !b.intersects(&ui.clip) {
-                                    continue;
+        let text_mode = css::is_text_layout();
+        let draw_history = |ui: &mut Ui| {
+            ui.opacity *= t;
+            ui.spacing = 6.;
+            let h = row(ui, 26.);
+            text(
+                ui,
+                h,
+                tr("Search history"),
+                if text_mode { 13.5 } else { 17. },
+                Weight::Bold,
+                WHITE,
+            );
+            if items.is_empty() {
+                let a = row(ui, 44.);
+                text(
+                    ui,
+                    a,
+                    if loading {
+                        tr("Loading history…")
+                    } else {
+                        tr("No recent searches yet.")
+                    },
+                    13.,
+                    Weight::Regular,
+                    MUTED,
+                );
+            } else {
+                let item_h = if text_mode { 44. } else { row_h };
+                let list_h = (ui.available_height() - 44.).max(30.);
+                ScrollArea::new()
+                    .id("search-history-list")
+                    .height(list_h)
+                    .fade(4., 14.)
+                    .show(ui, |ui| {
+                        ui.spacing = 0.;
+                        for (i, item) in items.iter().enumerate() {
+                            let b = row(ui, item_h);
+                            if !b.intersects(&ui.clip) {
+                                continue;
+                            }
+                            let (r, hover) = hit(
+                                ui,
+                                ("history-row", i, &item.uri),
+                                b,
+                                item_title(&item.uri, &item.title),
+                            );
+                            let inside = ui
+                                .ctx
+                                .input
+                                .pointer
+                                .is_some_and(|p| r.rect.contains(p) && ui.clip.contains(p));
+                            if text_mode {
+                                if inside || hover > 0.01 {
+                                    ui.painter().fill(
+                                        b,
+                                        Corner::Radius(0.),
+                                        css::text_highlight().fade(if inside { 1. } else { hover }),
+                                    );
                                 }
-                                let (r, hover) = hit(
-                                    ui,
-                                    ("history-row", i, &item.uri),
-                                    b,
-                                    item_title(&item.uri, &item.title),
-                                );
-                                let inside = ui
-                                    .ctx
-                                    .input
-                                    .pointer
-                                    .is_some_and(|p| r.rect.contains(p) && ui.clip.contains(p));
+                            } else {
                                 ui.painter().fill(
                                     b,
                                     14.,
                                     Color::white(if inside { 1. } else { hover } * 0.09),
                                 );
-                                let round = item.kind == EntityKind::Artist
-                                    || item.uri.starts_with("spotify:user:")
-                                    || item.uri.starts_with("spotify:author:");
-                                let fallback = if item.uri.starts_with("spotify:user:") {
-                                    Icon::User
-                                } else if item.uri == LIKED
-                                    || item.uri == COLLECTION_TRACKS_URI
-                                    || item.uri == LIKED_SONGS_URI
-                                {
-                                    Icon::Heart
-                                } else {
-                                    Icon::Music
-                                };
-                                let art_rect = sub(b, 4., 6., 52., 52.);
-                                self.cover(ui, art_rect, &item.art, round, fallback);
-                                text(
-                                    ui,
-                                    sub(b, 66., 9., (b.width() - 112.).max(80.), 25.),
-                                    item_title(&item.uri, &item.title),
-                                    15.5,
-                                    Weight::Semibold,
-                                    WHITE,
-                                );
-                                text(
-                                    ui,
-                                    sub(b, 66., 34., (b.width() - 112.).max(80.), 21.),
-                                    &subtitle(&item.subtitle),
-                                    13.,
-                                    Weight::Regular,
-                                    MUTED,
-                                );
-                                let xa = ui.ctx.animate_bool(
-                                    ui.make_id(("history-x", i, &item.uri)),
-                                    inside && open,
-                                    Tuning::SNAP,
-                                );
-                                if open && (inside || xa > 0.01) {
-                                    let old = ui.opacity;
-                                    ui.opacity *= xa.clamp(0., 1.);
-                                    if icon(
-                                        ui,
-                                        ("history-remove", i, &item.uri),
-                                        sub(b, b.width() - 44., 14., 36., 36.),
-                                        Icon::Close,
-                                        tr("Remove from search history"),
-                                        false,
-                                    ) {
-                                        remove = Some(item.uri.clone());
-                                    }
-                                    ui.opacity = old;
-                                }
-                                if open && r.clicked() {
-                                    opened = Some((item.clone(), art_rect, round, fallback));
-                                }
                             }
-                        });
-                    let f = row(ui, 36.);
-                    let (fr, fh) = hit(ui, "clear-search-history", f, tr("Clear search history"));
+                            let round = item.kind == EntityKind::Artist
+                                || item.uri.starts_with("spotify:user:")
+                                || item.uri.starts_with("spotify:author:");
+                            let fallback = if item.uri.starts_with("spotify:user:") {
+                                Icon::User
+                            } else if item.uri == LIKED
+                                || item.uri == COLLECTION_TRACKS_URI
+                                || item.uri == LIKED_SONGS_URI
+                            {
+                                Icon::Heart
+                            } else {
+                                Icon::Music
+                            };
+                            let art_rect = if text_mode {
+                                sub(b, 4., 6., 32., 32.)
+                            } else {
+                                sub(b, 4., 6., 52., 52.)
+                            };
+                            self.cover(ui, art_rect, &item.art, round, fallback);
+                            let tx = if text_mode { 44. } else { 66. };
+                            let tw = (b.width() - tx - 44.).max(80.);
+                            text(
+                                ui,
+                                sub(b, tx, if text_mode { 4. } else { 9. }, tw, if text_mode { 19. } else { 25. }),
+                                item_title(&item.uri, &item.title),
+                                if text_mode { 13.5 } else { 15.5 },
+                                Weight::Semibold,
+                                WHITE,
+                            );
+                            text(
+                                ui,
+                                sub(b, tx, if text_mode { 22. } else { 34. }, tw, if text_mode { 18. } else { 21. }),
+                                &subtitle(&item.subtitle),
+                                if text_mode { 12. } else { 13. },
+                                Weight::Regular,
+                                MUTED,
+                            );
+                            let xa = ui.ctx.animate_bool(
+                                ui.make_id(("history-x", i, &item.uri)),
+                                inside && open,
+                                Tuning::SNAP,
+                            );
+                            if open && (inside || xa > 0.01) {
+                                let old = ui.opacity;
+                                ui.opacity *= xa.clamp(0., 1.);
+                                if icon(
+                                    ui,
+                                    ("history-remove", i, &item.uri),
+                                    sub(
+                                        b,
+                                        b.width() - if text_mode { 34. } else { 44. },
+                                        if text_mode { 8. } else { 14. },
+                                        if text_mode { 28. } else { 36. },
+                                        if text_mode { 28. } else { 36. },
+                                    ),
+                                    Icon::Close,
+                                    tr("Remove from search history"),
+                                    false,
+                                ) {
+                                    remove = Some(item.uri.clone());
+                                }
+                                ui.opacity = old;
+                            }
+                            if open && r.clicked() {
+                                opened = Some((item.clone(), art_rect, round, fallback));
+                            }
+                        }
+                    });
+                let f = row(ui, 32.);
+                let (fr, fh) = hit(ui, "clear-search-history", f, tr("Clear search history"));
+                if text_mode {
+                    ui.painter().fill(f, Corner::Radius(0.), css::text_highlight().fade(fh));
+                } else {
                     ui.painter().fill(f, 12., Color::white(fh * 0.06));
-                    ui.painter().icon(
-                        vec2(f.left() + 15., f.center().y),
-                        16.,
-                        Icon::Trash,
-                        MUTED.lerp(WHITE, fh),
-                    );
-                    text(
-                        ui,
-                        sub(f, 30., 0., f.width() - 34., 36.),
-                        tr("Clear search history"),
-                        13.5,
-                        Weight::Semibold,
-                        MUTED.lerp(WHITE, fh),
-                    );
-                    if open && fr.clicked() {
-                        clear = true;
-                    }
                 }
-            });
+                ui.painter().icon(
+                    vec2(f.left() + 15., f.center().y),
+                    15.,
+                    Icon::Trash,
+                    muted_color().lerp(text_color(), fh),
+                );
+                text(
+                    ui,
+                    sub(f, 30., 0., f.width() - 34., 32.),
+                    tr("Clear search history"),
+                    13.,
+                    Weight::Semibold,
+                    muted_color().lerp(text_color(), fh),
+                );
+                if open && fr.clicked() {
+                    clear = true;
+                }
+            }
+        };
+        if text_mode {
+            text_frame(
+                ctx,
+                "search-history",
+                prect,
+                tr("Search"),
+                Order::Window,
+                10.,
+                true,
+                t,
+                draw_history,
+            );
+        } else {
+            Panel::new("search-history", prect)
+                .presence(t)
+                .order(Order::Window)
+                .padding(pad)
+                .corner(26.)
+                .show(ctx, draw_history);
+        }
         if let Some(uri) = remove {
             self.remove_history_item(&uri);
         }
@@ -623,6 +854,354 @@ impl Desk {
                 }
             } else {
                 self.go(Route::Search(item.title));
+            }
+        }
+    }
+
+    fn toolbar_text(&mut self, ui: &mut Ui, a: Rect) {
+        let y = a.center().y;
+        for (i, ic, label, enabled) in [
+            (0, Icon::ChevronLeft, tr("Back"), !self.v.past.is_empty()),
+            (
+                1,
+                Icon::ChevronRight,
+                tr("Forward"),
+                !self.v.forward.is_empty(),
+            ),
+        ] {
+            let b = rect(a.left() + i as f32 * 30., y - 14., 26., 28.);
+            if !enabled {
+                ui.painter()
+                    .icon(b.center(), 15., ic, css::text_border_inactive());
+            } else if icon(ui, label, b, ic, label, false) {
+                if i == 0 {
+                    self.history_back();
+                } else {
+                    self.history_forward();
+                }
+            }
+        }
+        let search_w = (a.width() - 128.).clamp(140., 360.);
+        let search = rect(a.right() - 38. - search_w, y - 15., search_w, 30.);
+        self.v.search_rect = search;
+        ui.in_rect("search-text", search, |ui| {
+            let submit = ui.ctx.input.key(Key::Enter)
+                && !self.dj.editing
+                && matches!(self.route, Route::Search(_))
+                && self.v.menu.is_none();
+            let r = ui.add(
+                TextEdit::new(&mut self.v.query)
+                    .search()
+                    .hint(if search_w < 260. {
+                        tr("Search")
+                    } else {
+                        tr("Search or paste a link")
+                    })
+                    .width(search_w),
+            );
+            if self.v.focus_search {
+                ui.ctx.set_focus(Some(r.id));
+                self.v.focus_search = false;
+                ui.ctx.request_repaint();
+            }
+            self.v.editing = r.focused;
+            if r.focused {
+                if self.v.query.trim().is_empty() {
+                    if !self.v.search_history_open {
+                        self.v.search_history_open = true;
+                        self.refresh_history(ui.ctx.time, false);
+                    }
+                } else if r.changed {
+                    self.v.search_history_open = false;
+                }
+            }
+            if r.changed {
+                self.v.search_at = Some(ui.ctx.time + 0.31);
+            }
+            if submit || self.v.search_at.is_some_and(|at| ui.ctx.time >= at) {
+                let q = self.v.query.trim().to_owned();
+                self.v.search_at = None;
+                self.v.search_history_open = false;
+                if let Some(route) = Route::link(&q) {
+                    self.go(route);
+                    ui.ctx.set_focus(None);
+                } else {
+                    let r = Route::Search(q.clone());
+                    if matches!(self.route, Route::Search(_)) {
+                        self.route = r.clone();
+                        self.v.transition = Transition::Reveal;
+                        self.v.transition_at = -1.;
+                        self.v.entered = -1.;
+                        self.ensure(&r);
+                    } else {
+                        self.go(r);
+                    }
+                    if submit {
+                        self.extra.remember(&q);
+                        ui.ctx.set_focus(None);
+                    }
+                }
+            }
+        });
+        let b = rect(a.right() - 28., y - 14., 28., 28.);
+        let (r, t) = hit(ui, "me", b, tr("Profile and settings"));
+        ui.painter().stroke(
+            b,
+            Corner::Radius(0.),
+            1.,
+            css::text_border_inactive().lerp(css::text_border_active(), t),
+        );
+        if let Some(p) = self.pages.get(&Route::Profile).cloned() {
+            if let Page::Profile(user) = p.as_ref() {
+                self.cover(ui, b.shrink(1.), &user.avatar, false, Icon::User);
+            }
+        } else {
+            ui.painter()
+                .icon(b.center(), 16., Icon::User, css::text_muted().lerp(css::text_fg(), t));
+        }
+        if r.clicked() {
+            if self.route != Route::Settings {
+                self.v.next_transition = Some(Transition::SlideX(1.0));
+            }
+            self.go(Route::Settings);
+        }
+    }
+
+    fn side_pages_text(&mut self, ui: &mut Ui, narrow: bool) {
+        let a = ui.available();
+        ui.clip = ui.clip.intersect(a);
+        let links = [
+            (
+                Icon::Home,
+                tr("Home"),
+                Route::home(),
+                matches!(self.route, Route::Home(_)),
+                0,
+            ),
+            (
+                Icon::Search,
+                tr("Search"),
+                Route::Search(String::new()),
+                matches!(self.route, Route::Search(_)),
+                1,
+            ),
+            (
+                Icon::Library,
+                tr("Your Library"),
+                Route::library(),
+                matches!(self.route, Route::Library(_)),
+                2,
+            ),
+            (
+                Icon::Heart,
+                tr("Liked Songs"),
+                Route::item(LIKED),
+                self.route.uri() == LIKED,
+                3,
+            ),
+            (
+                Icon::Clock,
+                tr("Recents"),
+                Route::Recents(0),
+                matches!(self.route, Route::Recents(_)),
+                4,
+            ),
+            (
+                Icon::Folder,
+                tr("Local Files"),
+                Route::Files,
+                self.route == Route::Files,
+                5,
+            ),
+            (
+                Icon::Gear,
+                tr("Settings"),
+                Route::Settings,
+                self.route == Route::Settings,
+                7,
+            ),
+        ];
+        let step = ((a.height() - 4.) / links.len() as f32).clamp(22., 27.);
+        let top = a.top() + 4.;
+        for (i, (ic, label, route, on, side_idx)) in links.into_iter().enumerate() {
+            let b = rect(a.left(), top + i as f32 * step, a.width(), step - 1.);
+            if nav_text(ui, b, label, ic, on, narrow) {
+                self.navigate_side(route, side_idx);
+                if ic == Icon::Search {
+                    self.v.focus_search = true;
+                }
+            }
+        }
+    }
+
+    fn side_library_text(&mut self, ui: &mut Ui, narrow: bool) {
+        let a = ui.available();
+        ui.clip = ui.clip.intersect(a);
+        let x = a.left();
+        let w = a.width();
+        let y = a.top() + 4.;
+        if !narrow {
+            ui.painter()
+                .icon(vec2(x + 12., y + 12.), 14., Icon::Library, css::text_muted());
+            text(
+                ui,
+                rect(x + 26., y, (w - 82.).max(20.), 24.),
+                tr("Your Library"),
+                13.,
+                Weight::Medium,
+                css::text_muted(),
+            );
+            if icon(
+                ui,
+                "create",
+                rect(a.right() - 52., y, 24., 24.),
+                Icon::Plus,
+                tr("Create"),
+                false,
+            ) {
+                self.popup(ui.ctx, Menu::Create);
+            }
+            if !self.extra.compact
+                && icon(
+                    ui,
+                    "collapse",
+                    rect(a.right() - 26., y, 24., 24.),
+                    Icon::ChevronLeft,
+                    tr("Collapse sidebar"),
+                    false,
+                )
+            {
+                self.extra.compact = true;
+            }
+        } else {
+            if icon(
+                ui,
+                "expand-side",
+                rect(x + (w - 28.) * 0.5, y, 28., 24.),
+                Icon::ChevronRight,
+                tr("Expand sidebar"),
+                false,
+            ) {
+                self.extra.compact = false;
+            }
+            if icon(
+                ui,
+                "create",
+                rect(x + (w - 28.) * 0.5, y + 26., 28., 24.),
+                Icon::Plus,
+                tr("Create"),
+                false,
+            ) {
+                self.popup(ui.ctx, Menu::Create);
+            }
+        }
+        let list_top = if narrow { y + 54. } else { y + 30. };
+        if a.bottom() - list_top < 28. {
+            return;
+        }
+        ui.painter().fill(
+            rect(x, list_top - 3., w, 1.),
+            Corner::Radius(0.),
+            css::text_border_inactive().fade(0.45),
+        );
+        if let Some(p) = self.pages.get(&Route::library()).cloned() {
+            if let Page::Library(lib) = p.as_ref() {
+                ui.in_rect(
+                    "playlists-text",
+                    rect(x, list_top + 2., w, (a.bottom() - list_top - 4.).max(24.)),
+                    |ui| {
+                        ScrollArea::new().show(ui, |ui| {
+                            ui.spacing = 1.;
+                            for item in lib
+                                .items
+                                .iter()
+                                .filter(|i| i.uri != LIKED && i.uri != LIKED_SONGS_URI)
+                            {
+                                let b = row(ui, 30.);
+                                if !ui.clip.intersects(&b) {
+                                    continue;
+                                }
+                                let menu = Menu::library_item(item);
+                                self.v.right_targets.push((b, menu));
+                                let (r, h) =
+                                    hit(ui, &item.uri, b, item_title(&item.uri, &item.name));
+                                let on = self.route.uri() == item.uri;
+                                if on || h > 0.01 {
+                                    ui.painter().fill(
+                                        b,
+                                        Corner::Radius(0.),
+                                        css::text_highlight().fade(if on { 1. } else { h }),
+                                    );
+                                }
+                                if on {
+                                    ui.painter().fill(
+                                        rect(b.left(), b.top() + 3., 2., b.height() - 6.),
+                                        Corner::Radius(0.),
+                                        css::text_active_accent(),
+                                    );
+                                }
+                                let cover = if narrow {
+                                    sub(b, (b.width() - 22.) * 0.5, 4., 22., 22.)
+                                } else {
+                                    sub(b, 6., 4., 22., 22.)
+                                };
+                                if item.kind == LibraryKind::Folder {
+                                    ui.painter().icon(
+                                        cover.center(),
+                                        15.,
+                                        Icon::Folder,
+                                        if on {
+                                            css::text_active_accent()
+                                        } else {
+                                            css::text_muted()
+                                        },
+                                    );
+                                } else {
+                                    self.cover(ui, cover, &item.art, false, Icon::Music);
+                                }
+                                if !narrow {
+                                    text(
+                                        ui,
+                                        sub(b, 34., 0., (w - 38.).max(16.), 30.),
+                                        item_title(&item.uri, &item.name),
+                                        12.5,
+                                        if on { Weight::Bold } else { Weight::Regular },
+                                        if on {
+                                            css::text_fg()
+                                        } else {
+                                            css::text_muted().lerp(css::text_fg(), h)
+                                        },
+                                    );
+                                } else if r.hovered {
+                                    tooltip(
+                                        ui.ctx,
+                                        r.id,
+                                        b,
+                                        item_title(&item.uri, &item.name),
+                                    );
+                                }
+                                if r.clicked() {
+                                    let route = if item.kind == LibraryKind::YourEpisodes {
+                                        Some(Route::item(&format!(
+                                            "spotify:playlist:{YOUR_EPISODES_PLAYLIST_ID}"
+                                        )))
+                                    } else {
+                                        Route::link(&item.uri)
+                                    };
+                                    if let Some(route) = route {
+                                        self.navigate_side(route, 6);
+                                    } else {
+                                        self.open(ui.ctx, &item.uri);
+                                    }
+                                }
+                                if r.secondary_clicked {
+                                    let menu = Menu::library_item(item);
+                                    self.popup(ui.ctx, menu);
+                                }
+                            }
+                        });
+                    },
+                );
             }
         }
     }
@@ -974,6 +1553,50 @@ impl Desk {
         }
     }
 }
+fn nav_text(ui: &mut Ui, b: Rect, label: &str, i: Icon, on: bool, narrow: bool) -> bool {
+    let (r, h) = hit(ui, ("nav-text", label), b, label);
+    let fg = if on {
+        css::text_fg()
+    } else {
+        css::text_muted().lerp(css::text_fg(), h)
+    };
+    let ic_col = if on {
+        css::text_active_accent()
+    } else {
+        css::text_muted().lerp(css::text_fg(), h)
+    };
+    {
+        let mut p = ui.painter();
+        if on || h > 0.01 {
+            p.fill(b, Corner::Radius(0.), css::text_highlight().fade(if on { 1. } else { h }));
+        }
+        if on {
+            p.fill(
+                rect(b.left(), b.top() + 3., 2., b.height() - 6.),
+                Corner::Radius(0.),
+                css::text_active_accent(),
+            );
+        }
+        let ix = if narrow { b.center().x } else { b.left() + 14. };
+        p.icon(vec2(ix, b.center().y), 14., i, ic_col);
+    }
+    if narrow {
+        if r.hovered {
+            tooltip(ui.ctx, r.id, b, label);
+        }
+    } else {
+        text(
+            ui,
+            sub(b, 28., 0., (b.width() - 32.).max(8.), b.height()),
+            label,
+            13.,
+            if on { Weight::Bold } else { Weight::Regular },
+            fg,
+        );
+    }
+    r.clicked()
+}
+
 fn nav(ui: &mut Ui, b: Rect, label: &str, i: Icon, on: bool, narrow: bool) -> bool {
     let (r, h) = hit(ui, label, b, label);
     let on = ui

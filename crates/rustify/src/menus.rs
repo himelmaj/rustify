@@ -866,196 +866,224 @@ impl Desk {
         let mut plain_hover = false;
         let offset = 1. - presence;
         let panel_rect = area.scale_from_center(1. - 0.08 * offset, 1. - 0.12 * offset);
-        Panel::new(("options", self.v.menu_time.to_bits()), panel_rect)
-            .presence(1. - offset)
-            .order(Order::Popup)
-            .padding(pad)
-            .corner(if dialog { 24. } else { 22. })
-            .show(ctx, |ui| {
-                if closing || close {
-                    freeze_menu(ui);
-                }
-                let a = ui.available();
-                match &mut m {
-                    Edit {
-                        uri,
-                        name,
-                        desc,
-                        folder,
-                    } => {
-                        let create = uri.is_empty();
-                        heading(
-                            ui,
-                            match (create, *folder) {
-                                (true, true) => tr("Create folder"),
-                                (true, false) => tr("Create playlist"),
-                                (false, true) => tr("Rename folder"),
-                                _ => tr("Edit playlist"),
-                            },
+        let text_mode = css::is_text_layout();
+        let draw_menu = |ui: &mut Ui| {
+            if closing || close {
+                freeze_menu(ui);
+            }
+            let a = ui.available();
+            match &mut m {
+                Edit {
+                    uri,
+                    name,
+                    desc,
+                    folder,
+                } => {
+                    let create = uri.is_empty();
+                    heading(
+                        ui,
+                        match (create, *folder) {
+                            (true, true) => tr("Create folder"),
+                            (true, false) => tr("Create playlist"),
+                            (false, true) => tr("Rename folder"),
+                            _ => tr("Edit playlist"),
+                        },
+                    );
+                    let r = ui.add(TextEdit::new(name).width(a.width()).hint(tr("Name")));
+                    if self.v.menu_focus {
+                        ui.ctx.set_focus(Some(r.id));
+                        self.v.menu_focus = false;
+                    }
+                    if !*folder && !create {
+                        ui.add(
+                            TextEdit::new(desc)
+                                .width(a.width())
+                                .rows(3)
+                                .hint(tr("Description")),
                         );
-                        let r = ui.add(TextEdit::new(name).width(a.width()).hint(tr("Name")));
-                        if self.v.menu_focus {
-                            ui.ctx.set_focus(Some(r.id));
-                            self.v.menu_focus = false;
-                        }
-                        if !*folder && !create {
-                            ui.add(
-                                TextEdit::new(desc)
-                                    .width(a.width())
-                                    .rows(3)
-                                    .hint(tr("Description")),
-                            );
-                        }
-                        let valid = !name.trim().is_empty();
-                        if buttons(ui, a, if create { tr("Create") } else { tr("Save") }, &mut close)
-                            && valid
-                        {
-                            selected = Some(Do::Change(if create {
-                                Change::Create(name.trim().into(), *folder)
-                            } else {
-                                Change::Edit(
-                                    uri.clone(),
-                                    name.trim().into(),
-                                    desc.trim().into(),
+                    }
+                    let valid = !name.trim().is_empty();
+                    if buttons(ui, a, if create { tr("Create") } else { tr("Save") }, &mut close)
+                        && valid
+                    {
+                        selected = Some(Do::Change(if create {
+                            Change::Create(name.trim().into(), *folder)
+                        } else {
+                            Change::Edit(
+                                uri.clone(),
+                                name.trim().into(),
+                                desc.trim().into(),
+                            )
+                        }))
+                    }
+                }
+                Delete(..) | Clear => {
+                    let (label, body, ok) = match &m {
+                        Delete(u, n) => (
+                            tr("Remove from library?"),
+                            if u.contains(":folder:") {
+                                tf(
+                                    "Delete “{name}” and all playlists inside this folder?",
+                                    &[("name", &n)],
                                 )
-                            }))
-                        }
-                    }
-                    Delete(..) | Clear => {
-                        let (label, body, ok) = match &m {
-                            Delete(u, n) => (
-                                tr("Remove from library?"),
-                                if u.contains(":folder:") {
-                                    tf(
-                                        "Delete “{name}” and all playlists inside this folder?",
-                                        &[("name", &n)],
-                                    )
-                                } else {
-                                    tf("Remove “{name}” from your library?", &[("name", &n)])
-                                },
-                                tr("Delete"),
-                            ),
-                            _ => (
-                                tr("Clear audio cache?"),
-                                tr("Downloaded audio will be fetched again as needed. Local files are kept.")
-                                    .into(),
-                                tr("Clear"),
-                            ),
-                        };
-                        heading(ui, label);
-                        para(ui, &ellipsize(&body, 120));
-                        if buttons(ui, a, ok, &mut close) {
-                            match &m {
-                                Delete(u, _) => {
-                                    selected = Some(Do::Change(Change::Delete(u.clone())))
-                                }
-                                _ => self.jobs.cache(true),
+                            } else {
+                                tf("Remove “{name}” from your library?", &[("name", &n)])
+                            },
+                            tr("Delete"),
+                        ),
+                        _ => (
+                            tr("Clear audio cache?"),
+                            tr("Downloaded audio will be fetched again as needed. Local files are kept.")
+                                .into(),
+                            tr("Clear"),
+                        ),
+                    };
+                    heading(ui, label);
+                    para(ui, &ellipsize(&body, 120));
+                    if buttons(ui, a, ok, &mut close) {
+                        match &m {
+                            Delete(u, _) => {
+                                selected = Some(Do::Change(Change::Delete(u.clone())))
                             }
-                            close = true
+                            _ => self.jobs.cache(true),
                         }
+                        close = true
                     }
-                    _ => {
-                        if entries.is_empty() {
-                            para(ui, tr("No editable playlists. Create one in Your Library."));
-                        }
-                        ScrollArea::new().show(ui, |ui| {
-                            ui.spacing = 0.;
-                            for (n, entry) in entries.into_iter().enumerate() {
-                                if n > 0 && entry.divider {
-                                    let sp = row(ui, DIVIDER_H);
-                                    ui.painter().fill(
-                                        rect(sp.left() + 11., sp.center().y, sp.width() - 22., 1.),
-                                        0.,
-                                        Color::white(0.09),
-                                    );
+                }
+                _ => {
+                    if entries.is_empty() {
+                        para(ui, tr("No editable playlists. Create one in Your Library."));
+                    }
+                    ScrollArea::new().show(ui, |ui| {
+                        ui.spacing = 0.;
+                        for (n, entry) in entries.into_iter().enumerate() {
+                            if n > 0 && entry.divider {
+                                let sp = row(ui, DIVIDER_H);
+                                ui.painter().fill(
+                                    rect(sp.left() + 11., sp.center().y, sp.width() - 22., 1.),
+                                    0.,
+                                    if text_mode {
+                                        css::text_border_inactive().fade(0.45)
+                                    } else {
+                                        Color::white(0.09)
+                                    },
+                                );
+                            }
+                            let b = row(ui, ROW_H);
+                            if !ui.clip.intersects(&b) {
+                                continue;
+                            }
+                            let (r, hv) = hit(ui, ("menu-item", n), b, &entry.label);
+                            let down = press(ui, &r);
+                            let item = if text_mode { b } else { b.shrink(down * 1.5) };
+                            let danger = entry.danger;
+                            let icon_color = if danger {
+                                Color::hex(0xe22134)
+                            } else if entry.icon == Icon::Heart {
+                                if text_mode { css::text_active_accent() } else { PINK }
+                            } else {
+                                muted_color().lerp(text_color(), hv)
+                            };
+                            let label_color = if danger {
+                                Color::hex(0xe22134)
+                            } else {
+                                text_color().lerp(muted_color(), 0.08 * (1. - hv))
+                            };
+                            let mut p = ui.painter();
+                            if text_mode {
+                                if hv > 0.01 {
+                                    p.fill(item, Corner::Radius(0.), css::text_highlight().fade(hv));
                                 }
-                                let b = row(ui, ROW_H);
-                                if !ui.clip.intersects(&b) {
-                                    continue;
-                                }
-                                let (r, hv) = hit(ui, ("menu-item", n), b, &entry.label);
-                                let down = press(ui, &r);
-                                let item = b.shrink(down * 1.5);
-                                let danger = entry.danger;
-                                let icon_color = if danger || entry.icon == Icon::Heart {
-                                    PINK
-                                } else {
-                                    MUTED.lerp(WHITE, hv)
-                                };
-                                let text_color = if danger {
-                                    PINK
-                                } else {
-                                    WHITE.lerp(MUTED, 0.08 * (1. - hv))
-                                };
-                                let mut p = ui.painter();
+                            } else {
                                 p.fill(item, 12., Color::white(0.105 * hv));
                                 p.stroke(item, 12., 1., Color::white(0.075 * hv));
-                                p.icon(
-                                    vec2(item.left() + 20., item.center().y),
-                                    18.,
-                                    entry.icon,
-                                    icon_color,
+                            }
+                            p.icon(
+                                vec2(item.left() + 20., item.center().y),
+                                if text_mode { 15. } else { 18. },
+                                entry.icon,
+                                icon_color,
+                            );
+                            drop(p);
+                            let mut label_right = item.right() - 14.;
+                            if entry.submenu.is_some() {
+                                ui.painter().icon(
+                                    vec2(item.right() - 17., item.center().y),
+                                    14.,
+                                    Icon::ChevronRight,
+                                    muted_color().lerp(text_color(), hv),
                                 );
-                                drop(p);
-                                let mut label_right = item.right() - 14.;
-                                if entry.submenu.is_some() {
-                                    ui.painter().icon(
-                                        vec2(item.right() - 17., item.center().y),
-                                        15.,
-                                        Icon::ChevronRight,
-                                        MUTED.lerp(WHITE, hv),
-                                    );
-                                    label_right -= 22.;
-                                }
-                                if let Some(hint) = &entry.hint {
-                                    let tw = ui.ctx.measure(hint, 12.5, Weight::Medium).x;
-                                    text(
-                                        ui,
-                                        rect(
-                                            label_right - tw - 4.,
-                                            item.top(),
-                                            tw + 4.,
-                                            ROW_H,
-                                        ),
-                                        hint,
-                                        12.5,
-                                        Weight::Medium,
-                                        FAINT.lerp(MUTED, hv),
-                                    );
-                                    label_right -= tw + 10.;
-                                }
+                                label_right -= 22.;
+                            }
+                            if let Some(hint) = &entry.hint {
+                                let tw = ui.ctx.measure(hint, 12., Weight::Medium).x;
                                 text(
                                     ui,
                                     rect(
-                                        item.left() + 42.,
+                                        label_right - tw - 4.,
                                         item.top(),
-                                        (label_right - item.left() - 42.).max(20.),
+                                        tw + 4.,
                                         ROW_H,
                                     ),
-                                    &entry.label,
-                                    14.5,
+                                    hint,
+                                    12.,
                                     Weight::Medium,
-                                    text_color,
+                                    faint_color().lerp(muted_color(), hv),
                                 );
-                                if r.hovered {
-                                    if let Some(kind) = entry.submenu.clone() {
-                                        open_sub = Some((kind, b));
-                                    } else if entry.action.is_some() {
-                                        plain_hover = true;
-                                    }
-                                }
-                                if r.clicked() {
-                                    if let Some(action) = entry.action {
-                                        selected = Some(action);
-                                    } else if let Some(kind) = entry.submenu.clone() {
-                                        open_sub = Some((kind, b));
-                                    }
+                                label_right -= tw + 10.;
+                            }
+                            text(
+                                ui,
+                                rect(
+                                    item.left() + 42.,
+                                    item.top(),
+                                    (label_right - item.left() - 42.).max(20.),
+                                    ROW_H,
+                                ),
+                                &entry.label,
+                                if text_mode { 13. } else { 14.5 },
+                                Weight::Medium,
+                                label_color,
+                            );
+                            if r.hovered {
+                                if let Some(kind) = entry.submenu.clone() {
+                                    open_sub = Some((kind, b));
+                                } else if entry.action.is_some() {
+                                    plain_hover = true;
                                 }
                             }
-                        });
-                    }
+                            if r.clicked() {
+                                if let Some(action) = entry.action {
+                                    selected = Some(action);
+                                } else if let Some(kind) = entry.submenu.clone() {
+                                    open_sub = Some((kind, b));
+                                }
+                            }
+                        }
+                    });
                 }
-            });
+            }
+        };
+        if text_mode {
+            text_frame(
+                ctx,
+                ("options", self.v.menu_time.to_bits()),
+                panel_rect,
+                if dialog { tr("Modal") } else { "" },
+                Order::Popup,
+                pad,
+                true,
+                1. - offset,
+                draw_menu,
+            );
+        } else {
+            Panel::new(("options", self.v.menu_time.to_bits()), panel_rect)
+                .presence(1. - offset)
+                .order(Order::Popup)
+                .padding(pad)
+                .corner(if dialog { 24. } else { 22. })
+                .show(ctx, draw_menu);
+        }
         if let Some((kind, anchor)) = open_sub {
             if !submenu
                 .as_ref()
@@ -1107,23 +1135,38 @@ impl Desk {
                 ctx.request_repaint();
             }
             if sub_presence > 0.001 {
-                Panel::new(("submenu", self.v.submenu_time.to_bits()), rect)
-                    .presence(sub_presence)
-                    .order(Order::Popup)
-                    .padding(MENU_PAD)
-                    .corner(22.)
-                    .show(ctx, |ui| {
-                        if closing || close {
-                            freeze_menu(ui);
-                        }
-                        ui.opacity *= sub_presence;
-                        let action = self.draw_submenu(ui, &mut sub);
-                        match action {
-                            Some(SubAction::Do(d)) => selected = Some(d),
-                            Some(SubAction::Pick(p)) => pick_action = Some(p),
-                            None => {}
-                        }
-                    });
+                let draw_sub = |ui: &mut Ui| {
+                    if closing || close {
+                        freeze_menu(ui);
+                    }
+                    ui.opacity *= sub_presence;
+                    let action = self.draw_submenu(ui, &mut sub);
+                    match action {
+                        Some(SubAction::Do(d)) => selected = Some(d),
+                        Some(SubAction::Pick(p)) => pick_action = Some(p),
+                        None => {}
+                    }
+                };
+                if text_mode {
+                    text_frame(
+                        ctx,
+                        ("submenu", self.v.submenu_time.to_bits()),
+                        rect,
+                        "",
+                        Order::Popup,
+                        MENU_PAD,
+                        true,
+                        sub_presence,
+                        draw_sub,
+                    );
+                } else {
+                    Panel::new(("submenu", self.v.submenu_time.to_bits()), rect)
+                        .presence(sub_presence)
+                        .order(Order::Popup)
+                        .padding(MENU_PAD)
+                        .corner(22.)
+                        .show(ctx, draw_sub);
+                }
             }
             let consumed = selected.is_some() || pick_action.is_some();
             let keep_pick = pick_action
@@ -1585,47 +1628,56 @@ fn sign_out_dialog(
         .fill(screen, 0., Color::black(0.42 * t));
     let offset = 1. - presence;
     let panel = area.scale_from_center(1. - 0.08 * offset, 1. - 0.12 * offset);
-    Panel::new("sign-out", panel)
-        .order(Order::Popup)
-        .presence(presence)
-        .corner(36.)
-        .padding(28.)
-        .show(ctx, |ui| {
-            if closing || dismiss {
-                freeze_menu(ui);
-            }
-            let a = ui.available();
-            center(
-                ui,
-                sub(a, 0., 0., a.width(), 38.),
-                tr("Sign out of Rustify?"),
-                30.,
-                Weight::Bold,
-                WHITE,
-            );
-            center(
-                ui,
-                sub(a, 0., 39., a.width(), 24.),
-                tr("Playback will stop and you’ll be signed out on this device."),
-                14.,
-                Weight::Medium,
-                MUTED,
-            );
-            let w = (a.width() - 12.) * 0.5;
-            let cancel = rect(a.left(), a.bottom() - 54., w, 54.);
-            let confirm = cancel.translate(vec2(w + 12., 0.));
-            let rings = ui.ctx.theme.focus_ring;
-            ui.ctx.theme.focus_ring = true;
-            if ui.enabled && ui.ctx.time > opened && !ui.ctx.shows_focus(ui.make_id("sign-out")) {
-                ui.ctx.set_focus(Some(ui.make_id("update-secondary")));
-            }
-            let cancelled = updater::update_secondary(ui, cancel, tr("Cancel"));
-            let (r, hover) = hit(ui, "sign-out", confirm, tr("Sign out"));
-            let body = confirm.shrink(press(ui, &r) * 1.5);
-            let red = Color::hex(0xff485c);
-            {
-                let mut p = ui.painter();
-                p.shadow(body, Corner::Capsule, 15., red.fade(0.2 + 0.12 * hover));
+    let draw_sign_out = |ui: &mut Ui| {
+        if closing || dismiss {
+            freeze_menu(ui);
+        }
+        let a = ui.available();
+        let text_mode = css::is_text_layout();
+        center(
+            ui,
+            sub(a, 0., 0., a.width(), 34.),
+            tr("Sign out of Rustify?"),
+            if text_mode { 20. } else { 30. },
+            Weight::Bold,
+            WHITE,
+        );
+        center(
+            ui,
+            sub(a, 0., 36., a.width(), 24.),
+            tr("Playback will stop and you’ll be signed out on this device."),
+            13.5,
+            Weight::Medium,
+            MUTED,
+        );
+        let w = (a.width() - 12.) * 0.5;
+        let bh = if text_mode { 40. } else { 54. };
+        let cancel = rect(a.left(), a.bottom() - bh, w, bh);
+        let confirm = cancel.translate(vec2(w + 12., 0.));
+        let rings = ui.ctx.theme.focus_ring;
+        ui.ctx.theme.focus_ring = true;
+        if ui.enabled && ui.ctx.time > opened && !ui.ctx.shows_focus(ui.make_id("sign-out")) {
+            ui.ctx.set_focus(Some(ui.make_id("update-secondary")));
+        }
+        let cancelled = if text_mode {
+            pill(ui, "update-secondary", cancel, tr("Cancel"), None, false)
+        } else {
+            updater::update_secondary(ui, cancel, tr("Cancel"))
+        };
+        let (r, hover) = hit(ui, "sign-out", confirm, tr("Sign out"));
+        let body = if text_mode {
+            confirm
+        } else {
+            confirm.shrink(press(ui, &r) * 1.5)
+        };
+        let red = Color::hex(0xe22134);
+        {
+            let mut p = ui.painter();
+            if text_mode {
+                p.fill(body, Corner::Radius(0.), css::text_bg().lerp(red.fade(0.25), hover));
+                p.stroke(body, Corner::Radius(0.), 1., red);
+            } else {
+                p.shadow(body, Corner::Capsule, 15., Color::hex(0xff485c).fade(0.2 + 0.12 * hover));
                 p.gradient(
                     body,
                     Corner::Capsule,
@@ -1635,16 +1687,44 @@ fn sign_out_dialog(
                 );
                 p.stroke(body, Corner::Capsule, 1., Color::white(0.22));
             }
-            center(ui, body, tr("Sign out"), 17., Weight::Bold, Color::WHITE);
-            ui.ctx.theme.focus_ring = rings;
-            if dismiss || cancelled {
-                Some(false)
-            } else if r.clicked() {
-                Some(true)
-            } else {
-                None
-            }
-        })
+        }
+        center(
+            ui,
+            body,
+            tr("Sign out"),
+            if text_mode { 14. } else { 17. },
+            Weight::Bold,
+            Color::WHITE,
+        );
+        ui.ctx.theme.focus_ring = rings;
+        if dismiss || cancelled {
+            Some(false)
+        } else if r.clicked() {
+            Some(true)
+        } else {
+            None
+        }
+    };
+    if css::is_text_layout() {
+        text_frame(
+            ctx,
+            "sign-out",
+            panel,
+            tr("Modal"),
+            Order::Popup,
+            24.,
+            true,
+            presence,
+            draw_sign_out,
+        )
+    } else {
+        Panel::new("sign-out", panel)
+            .order(Order::Popup)
+            .presence(presence)
+            .corner(36.)
+            .padding(28.)
+            .show(ctx, draw_sign_out)
+    }
 }
 
 fn buttons(ui: &mut Ui, a: Rect, ok: &str, close: &mut bool) -> bool {

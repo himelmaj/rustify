@@ -95,8 +95,11 @@ impl Desk {
         }
         let now = pos.saturating_add_signed(self.extra.offset as i64);
         let active = active_line(l, now);
+        let text_mode = css::is_text_layout();
         let width = a.width().min(1380.);
-        let size = if big {
+        let size = if text_mode {
+            if big { 18. } else { 13.5 }
+        } else if big {
             (width * 0.045).clamp(29., 64.)
         } else {
             20.
@@ -192,8 +195,12 @@ impl Desk {
                             .animate_bool(id.with(("focus", i)), on, Tuning::new(0.42, 0.86))
                             .clamp(0., 1.);
                         let distance = ((r.center().y - b.center().y) / b.height()).abs();
+                        let owned;
                         let text = if line.words.trim().is_empty() {
                             "•  •  •"
+                        } else if text_mode && on {
+                            owned = format!(">> {}", line.words);
+                            &owned
                         } else {
                             &line.words
                         };
