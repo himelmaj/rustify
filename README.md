@@ -14,17 +14,17 @@
   <strong>An independent native Spotify client written in Rust — its own playback engine, catalog, and Liquid Glass UI.</strong>
 </p>
 
-## Fork: Tema «Text» clásico de Spicetify (`--rustify-layout: text`)
+## Fork: Spicetify "Text" Classic Theme (`--rustify-layout: text`)
 
-Este fork sobre **Rustify 0.1.8** añade un modo de diseño plano monoespaciado inspirado en el tema [Text de Spicetify](https://github.com/spicetify/spicetify-themes/tree/master/text) (variante clásica **Spotify** con carátulas visibles), activable en caliente desde `custom.css` con `--rustify-layout: text;`.
+This fork of **Rustify 0.1.8** adds a flat, monospaced layout mode inspired by the [Spicetify Text theme](https://github.com/spicetify/spicetify-themes/tree/master/text) (classic **Spotify** color scheme with visible cover art), enabled with hot-reload from `custom.css` via `--rustify-layout: text;`.
 
 <p align="center">
-  <img src="docs/screenshots/text-theme/comparison-sheet.png" alt="Comparación entre Spicetify Text y este fork de Rustify" width="100%">
+  <img src="docs/screenshots/text-theme/comparison-sheet.png" alt="Side-by-side comparison between Spicetify Text and this Rustify fork" width="100%">
 </p>
 
-- **Guía, variables CSS y capturas:** [themes/README.md](themes/README.md)
-- **Hoja CSS lista para usar:** [themes/text-classic.css](themes/text-classic.css)
-- **Descarga para Windows:** [Releases (`v0.1.8-text`)](https://github.com/himelmaj/rustify/releases/tag/v0.1.8-text)
+- **Guide, CSS variables, and screenshots:** [themes/README.md](themes/README.md)
+- **Ready-to-use CSS preset:** [themes/text-classic.css](themes/text-classic.css)
+- **Windows release downloads:** [Releases (`v0.1.8-text`)](https://github.com/himelmaj/rustify/releases/tag/v0.1.8-text)
 
 ---
 

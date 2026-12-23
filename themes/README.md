@@ -1,45 +1,46 @@
-# Tema «Text» clásico de Spicetify para Rustify
+# Spicetify "Text" Classic Theme for Rustify
 
-Adaptación para **Rustify 0.1.8** del tema [Text de Spicetify](https://github.com/spicetify/spicetify-themes/tree/master/text) (variante clásica **Spotify** con carátulas visibles).
+A port for **Rustify 0.1.8** of the [Spicetify Text theme](https://github.com/spicetify/spicetify-themes/tree/master/text) (classic **Spotify** scheme with visible cover art).
 
-## Qué añade este fork
+## What This Fork Adds
 
-- **Selector de modo visual en CSS (`--rustify-layout: text`)**: permite alternar en caliente entre el diseño original (`default`, ausente o valor desconocido) y la composición plana monoespaciada (`text`) desde `custom.css`.
-- **Tipografía monoespaciada consistente**: prioriza `JetBrains Mono` con alternativa monoespaciada del sistema (`Cascadia Mono`, `Consolas`, etc.) compartida entre medición y renderizado, preservando los iconos vectoriales.
-- **Marcos rotulados de 1 px**: separación independiente de `Páginas`, `Biblioteca`, `Principal` y `Reproduciendo` (en el idioma activo de Rustify), con títulos que interrumpen el borde superior y resaltado verde `#1ed760` en foco/hover.
-- **Inicio con banner ASCII y portadas cuadradas**: cabecera ASCII verde `Rustify`, filtros rectangulares y estanterías de portadas cuadradas `0px` con título y artista debajo.
-- **Reproductor inferior opaco y enmarcado**: carátula `36x36`, controles de transporte centrados, barra de volumen verde discontinua y barra de progreso verde con contador `transcurrido / -restante`.
-- **Navegación completa y overlays adaptados**: listas de pistas compactas priorizando título, artista y duración; vistas de búsqueda, biblioteca, álbum, artista, playlist, cola, letra, créditos, menús y ajustes sin cápsulas translúcidas.
-- **Perfil aislado de pruebas**: soporte de `RUSTIFY_DATA_DIR` (aísla datos y el mutex de instancia única en Windows) y `RUSTIFY_WINDOW_SIZE`.
+- **CSS layout mode switch (`--rustify-layout: text`)**: hot-reload between the original Liquid Glass layout (`default`, omitted, or unknown value) and the flat monospaced Text layout (`text`) directly from `custom.css`.
+- **Consistent monospaced typography**: prioritizes `JetBrains Mono` with system monospace fallback (`Cascadia Mono`, `Consolas`, etc.) shared across text measurement and rendering, with `14px` sizing, `1.22` line height, optical weight calibration on dark backgrounds, and vector icons preserved.
+- **Titled 1 px frames**: independent `Pages`, `Library`, `Main`, and `Playing` panes (localized in Rustify's active UI language) with titles interrupting the top border and `#1ed760` active hover/focus borders.
+- **Home with ASCII banner and square covers**: green `Rustify` ASCII banner, rectangular filter chips, and square `0px`-radius cover shelves with title and artist underneath.
+- **Opaque framed playback bar**: `36x36` square cover art, centered transport controls, dashed green volume bar, and a full-width green progress bar with dual-contrast `elapsed / -remaining` timestamps.
+- **Full navigation and overlays**: compact tracklists prioritizing title, artist, and duration; flat styling across Search, Browse, Library, Album, Artist, Playlist, Queue, Lyrics, Credits, context menus, and Settings.
+- **Isolated testing profile**: supports `RUSTIFY_DATA_DIR` (isolates data and the Windows single-instance mutex) and `RUSTIFY_WINDOW_SIZE` (`WxH`).
 
-## Activación y vuelta atrás
+## Activation and Rollback
 
-1. Habilita **Custom CSS (hot-reload)** en **Ajustes → Apariencia**.
-2. Copia [`themes/text-classic.css`](text-classic.css) en `%LOCALAPPDATA%\rustify\custom.css`.
-3. Para volver a la apariencia original en caliente, cambia `--rustify-layout: text;` por `--rustify-layout: default;` (o elimina la propiedad).
+1. Enable **Custom CSS (hot-reload)** in **Settings → Appearance**.
+2. Copy [`themes/text-classic.css`](text-classic.css) to `%LOCALAPPDATA%\rustify\custom.css`.
+3. Optional: install **JetBrains Mono** on Windows and restart Rustify for the exact reference typeface.
+4. To switch back to the default Rustify layout live, change `--rustify-layout: text;` to `--rustify-layout: default;` (or remove the property).
 
-## Variables admitidas en modo Text
+## Supported CSS Variables in Text Mode
 
-| Variable | Valor por defecto | Uso |
+| Variable | Default | Purpose |
 |---|---|---|
-| `--rustify-layout` | `default` | `text` activa la composición Text; `default` o cualquier otro valor usa el diseño original. |
-| `--bg-color` | `#121212` | Fondo uniforme de ventana y paneles. |
-| `--text-color` | `#ffffff` | Texto principal. |
-| `--muted-color` | `#b3b3b3` | Texto secundario e iconos inactivos. |
-| `--accent` | `#1db954` | Acento principal y barra de volumen. |
-| `--accent-active` | `#1ed760` | Estados activos, pista actual y progreso. |
-| `--banner` | `#1ed760` | Color del banner ASCII y cabeceras principales. |
-| `--border-inactive` | `#535353` | Borde de 1 px en reposo. |
-| `--border-active` | `#1ed760` | Borde activo en hover/foco y overlays. |
-| `--header-color` | `#535353` | Color de los títulos sobre el borde de cada marco. |
-| `--highlight` | `#1a1a1a` | Fondo de filas activas o bajo cursor. |
+| `--rustify-layout` | `default` | `text` enables the Text layout; `default` or any other value uses the original layout. |
+| `--bg-color` | `#121212` | Uniform window and pane background. |
+| `--text-color` | `#ffffff` | Primary text color. |
+| `--muted-color` | `#b3b3b3` | Secondary text and inactive icons. |
+| `--accent` | `#1db954` | Primary accent and volume bar fill. |
+| `--accent-active` | `#1ed760` | Active states, playing track, and progress bar fill. |
+| `--banner` | `#1ed760` | ASCII banner and main page header titles. |
+| `--border-inactive` | `#535353` | Resting 1 px frame borders. |
+| `--border-active` | `#1ed760` | Hovered/focused frame borders and overlays. |
+| `--header-color` | `#535353` | Frame titles along the top border. |
+| `--highlight` | `#1a1a1a` | Hovered and selected row background. |
 
-## Capturas comparativas
+## Verification Screenshots
 
-![Comparación entre Spicetify Text y el fork de Rustify](../docs/screenshots/text-theme/comparison-sheet.png)
+![Side-by-side comparison between Spicetify Text and this Rustify fork](../docs/screenshots/text-theme/comparison-sheet.png)
 
-- Inicio antes (`default`): [`home-before-default.png`](../docs/screenshots/text-theme/home-before-default.png)
-- Inicio después (`text`): [`home-after-text.png`](../docs/screenshots/text-theme/home-after-text.png)
-- Ventana estrecha (`840x620`): [`narrow-window-text.png`](../docs/screenshots/text-theme/narrow-window-text.png)
-- Playlist con pista activa: [`playlist-active-text.png`](../docs/screenshots/text-theme/playlist-active-text.png)
-- Búsqueda, cola y ajustes: [`search-text.png`](../docs/screenshots/text-theme/search-text.png) · [`queue-drawer-text.png`](../docs/screenshots/text-theme/queue-drawer-text.png) · [`settings-text.png`](../docs/screenshots/text-theme/settings-text.png)
+- Home before (`default`): [`home-before-default.png`](../docs/screenshots/text-theme/home-before-default.png)
+- Home after (`text`): [`home-after-text.png`](../docs/screenshots/text-theme/home-after-text.png)
+- Narrow window (`840x620`): [`narrow-window-text.png`](../docs/screenshots/text-theme/narrow-window-text.png)
+- Playlist with active track: [`playlist-active-text.png`](../docs/screenshots/text-theme/playlist-active-text.png)
+- Search, queue, and settings: [`search-text.png`](../docs/screenshots/text-theme/search-text.png) · [`queue-drawer-text.png`](../docs/screenshots/text-theme/queue-drawer-text.png) · [`settings-text.png`](../docs/screenshots/text-theme/settings-text.png)
