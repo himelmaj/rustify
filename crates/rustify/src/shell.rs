@@ -353,7 +353,7 @@ impl Desk {
         let lang_slide = lang_ease.map_or(0., |e| 8. * (1. - e));
         if chrome > 0.001 {
             if text_mode {
-                let pages_h: f32 = if side.height() < 460. { 184. } else { 206. };
+                let pages_h: f32 = if side.height() < 460. { 196. } else { 218. };
                 let pages_rect = rect(side.left(), side.top(), side.width(), pages_h.min(side.height()));
                 let lib_top = pages_rect.bottom() + pad;
                 let lib_rect = rect(
@@ -1021,7 +1021,7 @@ impl Desk {
                 7,
             ),
         ];
-        let step = ((a.height() - 4.) / links.len() as f32).clamp(22., 27.);
+        let step = ((a.height() - 4.) / links.len() as f32).clamp(24., 28.5);
         let top = a.top() + 4.;
         for (i, (ic, label, route, on, side_idx)) in links.into_iter().enumerate() {
             let b = rect(a.left(), top + i as f32 * step, a.width(), step - 1.);
@@ -1047,8 +1047,8 @@ impl Desk {
                 ui,
                 rect(x + 26., y, (w - 82.).max(20.), 24.),
                 tr("Your Library"),
-                13.,
-                Weight::Medium,
+                14.,
+                Weight::Regular,
                 css::text_muted(),
             );
             if icon(
@@ -1117,7 +1117,7 @@ impl Desk {
                                 .iter()
                                 .filter(|i| i.uri != LIKED && i.uri != LIKED_SONGS_URI)
                             {
-                                let b = row(ui, 30.);
+                                let b = row(ui, 32.);
                                 if !ui.clip.intersects(&b) {
                                     continue;
                                 }
@@ -1141,14 +1141,14 @@ impl Desk {
                                     );
                                 }
                                 let cover = if narrow {
-                                    sub(b, (b.width() - 22.) * 0.5, 4., 22., 22.)
+                                    sub(b, (b.width() - 24.) * 0.5, 4., 24., 24.)
                                 } else {
-                                    sub(b, 6., 4., 22., 22.)
+                                    sub(b, 6., 4., 24., 24.)
                                 };
                                 if item.kind == LibraryKind::Folder {
                                     ui.painter().icon(
                                         cover.center(),
-                                        15.,
+                                        16.,
                                         Icon::Folder,
                                         if on {
                                             css::text_active_accent()
@@ -1162,14 +1162,14 @@ impl Desk {
                                 if !narrow {
                                     text(
                                         ui,
-                                        sub(b, 34., 0., (w - 38.).max(16.), 30.),
+                                        sub(b, 36., 0., (w - 40.).max(16.), 32.),
                                         item_title(&item.uri, &item.name),
-                                        12.5,
-                                        if on { Weight::Bold } else { Weight::Regular },
+                                        14.,
+                                        Weight::Bold,
                                         if on {
-                                            css::text_fg()
+                                            css::text_active_accent()
                                         } else {
-                                            css::text_muted().lerp(css::text_fg(), h)
+                                            css::text_fg()
                                         },
                                     );
                                 } else if r.hovered {
@@ -1589,7 +1589,7 @@ fn nav_text(ui: &mut Ui, b: Rect, label: &str, i: Icon, on: bool, narrow: bool) 
             ui,
             sub(b, 28., 0., (b.width() - 32.).max(8.), b.height()),
             label,
-            13.,
+            14.,
             if on { Weight::Bold } else { Weight::Regular },
             fg,
         );

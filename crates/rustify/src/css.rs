@@ -163,7 +163,7 @@ pub fn apply_to_context(ctx: &mut Context, default_accent: Color) {
         ctx.theme.glass_tint = 0.0;
         ctx.theme.thick.blur = 0.0;
         ctx.theme.regular.blur = 0.0;
-        ctx.theme.body_size = 13.5;
+        ctx.theme.body_size = 14.0;
         ctx.theme.control_height = 30.0;
         return;
     }

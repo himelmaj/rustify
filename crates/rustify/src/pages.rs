@@ -1918,7 +1918,7 @@ impl Desk {
         } else {
             card_columns(header.width())
         };
-        let extra_h = if text_mode { 46. } else { 59. };
+        let extra_h = if text_mode { 52. } else { 59. };
         let a = row(ui, w + extra_h);
         if !header.union(a).intersects(&ui.clip) {
             return;
@@ -2013,7 +2013,7 @@ impl Desk {
         } else {
             card_columns(header.width())
         };
-        let extra_h = if text_mode { 46. } else { 59. };
+        let extra_h = if text_mode { 52. } else { 59. };
         let stride = w + extra_h + gap;
         let rows = cards.len().div_ceil(count);
         let area = row(ui, rows as f32 * stride - gap);
@@ -2106,9 +2106,9 @@ impl Desk {
             self.cover(ui, cover, &c.art, false, fallback);
             text(
                 ui,
-                sub(b, pad, cw + pad + 6., cw, 19.),
+                sub(b, pad, cw + pad + 6., cw, 21.),
                 item_title(&c.uri, &c.title),
-                13.,
+                14.,
                 Weight::Bold,
                 WHITE,
             );
@@ -2119,9 +2119,9 @@ impl Desk {
             };
             text(
                 ui,
-                sub(b, pad, cw + pad + 24., cw, 18.),
+                sub(b, pad, cw + pad + 26., cw, 20.),
                 &sub_text,
-                12.,
+                13.5,
                 Weight::Regular,
                 MUTED,
             );

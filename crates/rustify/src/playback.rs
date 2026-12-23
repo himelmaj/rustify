@@ -196,7 +196,7 @@ impl Desk {
         let duration = self.audio.duration_ms.max(1);
         let mut pos = displayed_progress(self.audio.position_ms, duration, self.v.seek);
         if css::is_text_layout() {
-            let bar_h = 15.;
+            let bar_h = 16.;
             let bar = rect(a.left(), a.center().y - bar_h * 0.5, a.width().max(20.), bar_h);
             let hit_rect = rect(a.left(), a.top(), a.width().max(20.), a.height().max(22.));
             let id = ui.make_id("seek-text");
@@ -247,7 +247,7 @@ impl Desk {
                 0.
             };
             let split_x = (bar.left() + fill_w).round();
-            let style = TextStyle::new(11.5).weight(Weight::Bold);
+            let style = TextStyle::new(13.5).weight(Weight::Regular);
             let layout = ui.layout_text(&stamp, &style);
             let text_pos = vec2(
                 (bar.center().x - layout.size.x * 0.5).round(),
@@ -550,14 +550,14 @@ impl Desk {
             let like_reserve = if show_like { 34. } else { 8. };
             let text_left = cover.right() + 10.;
             let tw = (controls_left - text_left - like_reserve).max(24.);
-            let title_rect = rect(text_left, row_top + 1., tw, 19.);
-            let ar_rect = rect(text_left, row_top + 20., tw, 18.);
+            let title_rect = rect(text_left, row_top, tw, 20.);
+            let ar_rect = rect(text_left, row_top + 19., tw, 19.);
             let (r, h) = hit(ui, "title", title_rect, &t.title);
             text(
                 ui,
                 title_rect,
                 &t.title,
-                13.,
+                14.,
                 Weight::Bold,
                 css::text_fg().lerp(css::text_active_accent(), h),
             );
@@ -580,7 +580,7 @@ impl Desk {
                 bar_artists,
                 &t.artists,
                 &t.artist_names,
-                12.,
+                13.5,
                 Weight::Regular,
                 MUTED,
                 &mut artist_targets,
@@ -605,8 +605,8 @@ impl Desk {
                             cover.contains(p) || title_rect.contains(p) || ar_rect.contains(p)
                         }));
             if show_like {
-                let title_w = ui.ctx.measure(&t.title, 13., Weight::Bold).x;
-                let artist_w = ui.ctx.measure(&t.artist_names, 12., Weight::Regular).x;
+                let title_w = ui.ctx.measure(&t.title, 14., Weight::Bold).x;
+                let artist_w = ui.ctx.measure(&t.artist_names, 13.5, Weight::Regular).x;
                 let content_w = title_w.max(artist_w).min(tw);
                 let like_x = (text_left + content_w + 10.).min(controls_left - 30.);
                 if icon(

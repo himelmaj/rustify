@@ -411,8 +411,8 @@ impl Desk {
                 Color::white(0.1)
             },
         );
-        let row_stride = if text_mode { 42. } else { 60. };
-        let row_h = if text_mode { 40. } else { 58. };
+        let row_stride = if text_mode { 44. } else { 60. };
+        let row_h = if text_mode { 42. } else { 58. };
         let len = order.map_or(ts.len(), |o| o.len().min(ts.len()));
         let n = limit.unwrap_or(len).min(len);
         let area = row(ui, row_stride * n as f32);
@@ -509,7 +509,7 @@ impl Desk {
                     if text_mode { 19. } else { 26. },
                 ),
                 item_title(&t.uri, &t.title),
-                if text_mode { 13.5 } else { 15.5 },
+                if text_mode { 14. } else { 15.5 },
                 if text_mode && on {
                     Weight::Bold
                 } else {
@@ -521,8 +521,8 @@ impl Desk {
                     WHITE.lerp(ACCENT, active)
                 },
             );
-            let artist_y = if text_mode { 20. } else { 29. };
-            let artist_h = if text_mode { 17. } else { 22. };
+            let artist_y = if text_mode { 21. } else { 29. };
+            let artist_h = if text_mode { 18. } else { 22. };
             let artist_x = if t.explicit {
                 title_x + explicit_badge(ui, sub(b, title_x, artist_y, 17., artist_h))
             } else {
@@ -542,7 +542,7 @@ impl Desk {
                 artists,
                 &t.artists,
                 &t.artist_names,
-                if text_mode { 12. } else { 14.5 },
+                if text_mode { 13. } else { 14.5 },
                 Weight::Regular,
                 MUTED,
                 &mut artist_targets,
@@ -573,7 +573,7 @@ impl Desk {
                     ui,
                     a,
                     &al.name,
-                    if text_mode { 12.5 } else { 14.5 },
+                    if text_mode { 13.5 } else { 14.5 },
                     Weight::Regular,
                     muted_color().lerp(text_color(), h),
                 );
@@ -586,7 +586,7 @@ impl Desk {
                     ui,
                     sub(b, date_x, 0., DATE_W, row_h),
                     &format_added_at(&t.added_at),
-                    if text_mode { 12.5 } else { 14.5 },
+                    if text_mode { 13.5 } else { 14.5 },
                     Weight::Regular,
                     MUTED,
                 );
@@ -621,7 +621,7 @@ impl Desk {
                 ui,
                 sub(b, w - 123., 0., 75., row_h),
                 &format_ms(t.duration_ms),
-                if text_mode { 12.5 } else { 14.5 },
+                if text_mode { 13.5 } else { 14.5 },
                 Weight::Regular,
                 MUTED,
             );

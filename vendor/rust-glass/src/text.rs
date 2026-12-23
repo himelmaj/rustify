@@ -402,9 +402,14 @@ impl TextEngine {
     fn shape(&mut self, text: &str, st: &TextStyle) -> TextLayout {
         let ppp = self.ppp;
         let px = st.size * ppp;
-        let line_h = (px * 1.28).round();
+        let line_h = (px * if self.mono_mode { 1.22 } else { 1.28 }).round();
         let family = if st.mono { self.mono.clone() } else { self.sans.clone() };
-        let attrs = Attrs::new().family(Family::Name(&family)).weight(CtWeight(st.weight.value()));
+        let ct_weight = if self.mono_mode && st.weight == Weight::Regular {
+            CtWeight(500)
+        } else {
+            CtWeight(st.weight.value())
+        };
+        let attrs = Attrs::new().family(Family::Name(&family)).weight(ct_weight);
         let align = match st.align {
             TextAlign::Left => None,
             TextAlign::Center => Some(CtAlign::Center),

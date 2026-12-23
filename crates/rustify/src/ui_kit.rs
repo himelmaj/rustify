@@ -84,7 +84,7 @@ pub fn text_frame<R>(
         ui.opacity = presence;
         f(&mut ui)
     };
-    let title_style = TextStyle::new(12.).weight(Weight::Medium);
+    let title_style = TextStyle::new(13.5).weight(Weight::Regular);
     let max_title_w = (rect.width() - 20.).max(0.);
     let title_layout = if !title.is_empty() && max_title_w >= 14. {
         let full = ctx.text.layout(title, &title_style);
@@ -904,7 +904,7 @@ pub fn pill(ui: &mut Ui, key: impl Hash, a: Rect, s: &str, i: Option<Icon>, on: 
                 p.icon(pos, 14., ic, fg.lerp(css::text_active_accent(), t));
             }
         }
-        center(ui, label_rect, s, 13., if on { Weight::Bold } else { Weight::Medium }, fg);
+        center(ui, label_rect, s, 13.5, if on { Weight::Bold } else { Weight::Regular }, fg);
         return r.clicked();
     }
     let b = a.shrink(1.7 * d - 0.7 * h);
