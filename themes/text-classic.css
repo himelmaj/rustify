@@ -1,0 +1,34 @@
+:root {
+  --rustify-layout: text;
+  --bg-color: #121212;
+  --bg-glow: transparent;
+  --wallpaper-opacity: 0;
+  --bg-overlay-opacity: 0;
+  --text-color: #ffffff;
+  --muted-color: #b3b3b3;
+  --faint-color: #b3b3b3;
+  --accent: #1db954;
+  --accent-active: #1ed760;
+  --banner: #1ed760;
+  --border-inactive: #535353;
+  --border-active: #1ed760;
+  --header-color: #535353;
+  --highlight: #1a1a1a;
+  --button-bg: #121212;
+  --button-border: #535353;
+  --button-color: #b3b3b3;
+  --button-hover-bg: #1a1a1a;
+  --button-active-bg: #1a1a1a;
+  --button-active-color: #ffffff;
+  --button-opacity: 1;
+  --play-bg: #121212;
+  --play-color: #1ed760;
+  --icon-color: #b3b3b3;
+  --icon-hover-bg: #1a1a1a;
+  --surface-bg: #121212;
+  --surface-border: #535353;
+  --surface-opacity: 1;
+  --glass-tint: 0;
+  --glass-opacity: 0;
+  --blur: 0px;
+}
